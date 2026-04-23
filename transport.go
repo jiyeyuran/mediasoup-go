@@ -908,9 +908,17 @@ func (t *Transport) ConsumeContext(ctx context.Context, options *ConsumerOptions
 	if producer == nil {
 		return nil, fmt.Errorf("%w: Producer with id %q not found", ErrNotFound, options.ProducerId)
 	}
-	var rtpParameters *RtpParameters
+	var (
+		rtpParameters      *RtpParameters
+		consumerRtpMapping *ConsumerRtpMapping
+	)
 
 	if t.Type() == TransportPipe {
+		if options.RtpParameters != nil {
+			return nil, errors.New(
+				"ConsumerOptions.RtpParameters override is not supported on pipe transports",
+			)
+		}
 		rtpParameters = getPipeConsumerRtpParameters(
 			producer.ConsumableRtpParameters(),
 			t.data.Rtx,
@@ -920,10 +928,20 @@ func (t *Transport) ConsumeContext(ctx context.Context, options *ConsumerOptions
 			enableRtx = unref(options.EnableRtx, true)
 			err       error
 		)
-		rtpParameters, err = getConsumerRtpParameters(
-			producer.ConsumableRtpParameters(), options.RtpCapabilities, options.Pipe, enableRtx, t.data.EnableBwe)
-		if err != nil {
-			return nil, err
+
+		if options.RtpParameters != nil {
+			rtpParameters, err = getConsumerRtpParameters(
+				producer.ConsumableRtpParameters(), options.RtpParameters, options.Pipe, enableRtx, t.data.EnableBwe)
+			if err != nil {
+				return nil, err
+			}
+			consumerRtpMapping = getConsumerRtpMapping(producer.ConsumableRtpParameters(), rtpParameters)
+		} else {
+			rtpParameters, err = getConsumerRtpParameters(
+				producer.ConsumableRtpParameters(), options.RtpCapabilities, options.Pipe, enableRtx, t.data.EnableBwe)
+			if err != nil {
+				return nil, err
+			}
 		}
 		if !options.Pipe {
 			if len(options.Mid) > 0 {
@@ -956,7 +974,8 @@ func (t *Transport) ConsumeContext(ctx context.Context, options *ConsumerOptions
 						TemporalLayer: options.PreferredLayers.TemporalLayer,
 					}
 				}),
-				IgnoreDtx: options.IgnoreDtx,
+				IgnoreDtx:          options.IgnoreDtx,
+				ConsumerRtpMapping: convertConsumerRtpMapping(consumerRtpMapping),
 			},
 		},
 	})
