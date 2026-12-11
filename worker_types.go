@@ -28,6 +28,7 @@ const (
 	WorkerLogTagScore     WorkerLogTag = "score"
 	WorkerLogTagSimulcast WorkerLogTag = "simulcast"
 	WorkerLogTagSvc       WorkerLogTag = "svc"
+	WorkerLogTagCodec     WorkerLogTag = "codec"
 	WorkerLogTagSctp      WorkerLogTag = "sctp"
 	WorkerLogTagMessage   WorkerLogTag = "message"
 )

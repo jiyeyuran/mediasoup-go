@@ -1,5 +1,22 @@
 # Changelog
 
+### 2.8.0
+
+Sync with mediasoup **v3.34.1**. The worker FlatBuffers protocol is unchanged
+since v3.32.2, so the v3.32.2 worker keeps working.
+
+- The Dependency Descriptor header extension
+  (`https://aomediacodec.github.io/av1-rtp-spec/#dependency-descriptor-rtp-header-extension`)
+  is now `sendrecv` in the supported RTP capabilities, as in mediasoup
+- A Producer only announces the Dependency Descriptor extension to its Consumers
+  when it negotiated the extension itself. Otherwise a Consumer would negotiate
+  an extension that never arrives, and would wrap its frame ids at the 16 bits of
+  the Dependency Descriptor rather than at the 15 bits of the VP9 picture ids it
+  is actually given
+- A pipe Consumer gets the Dependency Descriptor extension only when the piped
+  Producer negotiated it, instead of always
+- `WorkerLogTag` adds `WorkerLogTagCodec` (`"codec"`) for the new worker log tag
+
 ### 2.7.1
 
 - fix(ortc): skip RTX codecs when resolving the media codec referenced by an

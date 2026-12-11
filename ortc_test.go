@@ -279,6 +279,19 @@ func TestRtpParameters(t *testing.T) {
 		ReducedSize: ref(true),
 	}, consumableRtpParameters.Rtcp)
 
+	// The Dependency-Descriptor header extension is sendrecv in the Router RTP
+	// capabilities, but this Producer did not negotiate it, so it is not announced
+	// to its Consumers.
+	assert.Equal(t, []*RtpHeaderExtensionParameters{
+		{Uri: "urn:ietf:params:rtp-hdrext:sdes:mid", Id: 1},
+		{Uri: "http://www.webrtc.org/experiments/rtp-hdrext/abs-send-time", Id: 4},
+		{Uri: "http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01", Id: 5},
+		{Uri: "urn:3gpp:video-orientation", Id: 8},
+		{Uri: "http://www.webrtc.org/experiments/rtp-hdrext/abs-capture-time", Id: 9},
+		{Uri: "http://www.webrtc.org/experiments/rtp-hdrext/playout-delay", Id: 10},
+		{Uri: "urn:mediasoup:params:rtp-hdrext:packet-id", Id: 11},
+	}, consumableRtpParameters.HeaderExtensions)
+
 	remoteRtpCapabilities := &RtpCapabilities{
 		Codecs: []*RtpCodecCapability{
 			{
@@ -405,12 +418,7 @@ func TestRtpParameters(t *testing.T) {
 		ReducedSize: ref(true),
 	}, consumerRtpParameters.Rtcp)
 
-	pipeConsumerRtpParameters := getPipeConsumerRtpParameters(
-		consumableRtpParameters,
-		routerRtpCapabilities,
-		MediaKindVideo,
-		false,
-	)
+	pipeConsumerRtpParameters := getPipeConsumerRtpParameters(consumableRtpParameters, false)
 
 	assert.Len(t, pipeConsumerRtpParameters.Codecs, 1)
 	assert.Equal(t, &RtpCodecParameters{
@@ -445,6 +453,65 @@ func TestRtpParameters(t *testing.T) {
 		Cname:       rtpParameters.Rtcp.Cname,
 		ReducedSize: ref(true),
 	}, pipeConsumerRtpParameters.Rtcp)
+
+	// The Dependency-Descriptor header extension is not added since this Producer
+	// did not negotiate it, so there is none to forward.
+	assert.Equal(t, []*RtpHeaderExtensionParameters{
+		{Uri: "urn:3gpp:video-orientation", Id: 8},
+		{Uri: "http://www.webrtc.org/experiments/rtp-hdrext/abs-capture-time", Id: 9},
+		{Uri: "http://www.webrtc.org/experiments/rtp-hdrext/playout-delay", Id: 10},
+		{Uri: "urn:mediasoup:params:rtp-hdrext:packet-id", Id: 11},
+	}, pipeConsumerRtpParameters.HeaderExtensions)
+}
+
+func TestDependencyDescriptorExtensionIsOnlyGivenWhenTheProducerHasIt(t *testing.T) {
+	const dependencyDescriptorUri = "https://aomediacodec.github.io/av1-rtp-spec/#dependency-descriptor-rtp-header-extension"
+
+	mediaCodecs := []*RtpCodecCapability{{Kind: "video", MimeType: "video/VP8", ClockRate: 90000}}
+	routerRtpCapabilities, err := generateRouterRtpCapabilities(mediaCodecs)
+	require.NoError(t, err)
+
+	consume := func(headerExtensions ...*RtpHeaderExtensionParameters) *RtpParameters {
+		rtpParameters := &RtpParameters{
+			Codecs:           []*RtpCodecParameters{{MimeType: "video/VP8", PayloadType: 101, ClockRate: 90000}},
+			HeaderExtensions: headerExtensions,
+			Encodings:        []*RtpEncodingParameters{{Ssrc: 11111111}},
+			Rtcp:             &RtcpParameters{Cname: "qwerty1234"},
+		}
+		rtpMapping, err := getProducerRtpParametersMapping(rtpParameters, routerRtpCapabilities)
+		require.NoError(t, err)
+
+		return getConsumableRtpParameters(MediaKindVideo, rtpParameters, routerRtpCapabilities, rtpMapping)
+	}
+
+	hasDependencyDescriptor := func(headerExtensions []*RtpHeaderExtensionParameters) bool {
+		for _, ext := range headerExtensions {
+			if ext.Uri == dependencyDescriptorUri {
+				return true
+			}
+		}
+
+		return false
+	}
+
+	// A Producer that negotiated it announces it to its Consumers, at the preferred
+	// id of the Router.
+	consumableWithDependencyDescriptor := consume(&RtpHeaderExtensionParameters{Uri: dependencyDescriptorUri, Id: 12})
+	assert.Contains(t, consumableWithDependencyDescriptor.HeaderExtensions, &RtpHeaderExtensionParameters{Uri: dependencyDescriptorUri, Id: 7})
+
+	// One that did not must not, since there is nothing to forward.
+	consumableWithoutDependencyDescriptor := consume(&RtpHeaderExtensionParameters{Uri: "urn:3gpp:video-orientation", Id: 13})
+	assert.False(t, hasDependencyDescriptor(consumableWithoutDependencyDescriptor.HeaderExtensions))
+
+	// And so does the pipe Consumer, which forwards all the layers of the Producer.
+	assert.Contains(t, getPipeConsumerRtpParameters(consumableWithDependencyDescriptor, false).HeaderExtensions, &RtpHeaderExtensionParameters{Uri: dependencyDescriptorUri, Id: 7})
+	assert.False(t, hasDependencyDescriptor(getPipeConsumerRtpParameters(consumableWithoutDependencyDescriptor, false).HeaderExtensions))
+
+	for _, ext := range GetSupportedRtpCapabilities().HeaderExtensions {
+		if ext.Uri == dependencyDescriptorUri {
+			assert.Equal(t, MediaDirectionSendrecv, ext.Direction)
+		}
+	}
 }
 
 func TestGetConsumerRtpParametersWithBweDisabled(t *testing.T) {

@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/jiyeyuran/mediasoup-go/v2/internal/h264"
@@ -468,6 +468,20 @@ func getConsumableRtpParameters(
 			(capExt.Direction != MediaDirectionSendrecv && capExt.Direction != MediaDirectionSendonly) {
 			continue
 		}
+
+		// The Dependency Descriptor RTP extension given to a Consumer is written out
+		// of the one in the packets of this Producer, so don't announce it to
+		// Consumers unless this Producer negotiated it. Otherwise a Consumer would
+		// negotiate an extension that is never going to arrive, and it would wrap its
+		// frame ids at the 16 bits of the Dependency Descriptor rather than at the 15
+		// of the VP9 picture ids it is actually given.
+		if capExt.Uri == "https://aomediacodec.github.io/av1-rtp-spec/#dependency-descriptor-rtp-header-extension" &&
+			!slices.ContainsFunc(params.HeaderExtensions, func(ext *RtpHeaderExtensionParameters) bool {
+				return ext.Uri == capExt.Uri
+			}) {
+			continue
+		}
+
 		consumableExt := &RtpHeaderExtensionParameters{
 			Uri:     capExt.Uri,
 			Id:      capExt.PreferredId,
@@ -697,8 +711,6 @@ func getConsumerRtpParameters(
 // enableRtx is false, it also removes RTX and NACK support.
 func getPipeConsumerRtpParameters(
 	consumableRtpParameters *RtpParameters,
-	routerRtpCapabilities *RtpCapabilities,
-	kind MediaKind,
 	enableRtx bool,
 ) *RtpParameters {
 	consumerParams := &RtpParameters{
@@ -728,33 +740,6 @@ func getPipeConsumerRtpParameters(
 			ext.Uri != "http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01" {
 			consumerParams.HeaderExtensions = append(consumerParams.HeaderExtensions, ext)
 		}
-	}
-
-	// TODO: Remove this once the Dependency-Descriptor header extension has
-	// direction 'sendrecv' in supported RTP capabilities.
-	//
-	// A pipe Consumer forwards all layers of the Producer, so the receiving
-	// Router needs the Dependency-Descriptor header extension to tell them apart.
-	// It is not present in consumableRtpParameters because its capability is
-	// recvonly.
-	for _, capExt := range routerRtpCapabilities.HeaderExtensions {
-		if capExt.Kind == kind &&
-			capExt.Uri == "https://aomediacodec.github.io/av1-rtp-spec/#dependency-descriptor-rtp-header-extension" &&
-			capExt.Direction != MediaDirectionSendrecv &&
-			capExt.Direction != MediaDirectionSendonly {
-			consumerParams.HeaderExtensions = append(consumerParams.HeaderExtensions, &RtpHeaderExtensionParameters{
-				Uri:     capExt.Uri,
-				Id:      capExt.PreferredId,
-				Encrypt: capExt.PreferredEncrypt,
-			})
-			break
-		}
-	}
-	if len(consumerParams.HeaderExtensions) > 1 {
-		// Sort header extensions by ID.
-		sort.Slice(consumerParams.HeaderExtensions, func(i, j int) bool {
-			return consumerParams.HeaderExtensions[i].Id < consumerParams.HeaderExtensions[j].Id
-		})
 	}
 
 	baseSsrc := generateSsrc()

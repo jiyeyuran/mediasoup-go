@@ -913,8 +913,6 @@ func (t *Transport) ConsumeContext(ctx context.Context, options *ConsumerOptions
 	if t.Type() == TransportPipe {
 		rtpParameters = getPipeConsumerRtpParameters(
 			producer.ConsumableRtpParameters(),
-			t.data.GetRouterRtpCapabilities(),
-			producer.Kind(),
 			t.data.Rtx,
 		)
 	} else {

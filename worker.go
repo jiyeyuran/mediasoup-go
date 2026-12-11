@@ -25,7 +25,7 @@ import (
 )
 
 // MEDIASOUP_WORKER_VERSION is the mediasoup C++ subprocess protocol version.
-const MEDIASOUP_WORKER_VERSION = "3.32.2"
+const MEDIASOUP_WORKER_VERSION = "3.34.1"
 
 // Worker represents a mediasoup C++ subprocess that runs in a single CPU core and handles Router
 // instances.
