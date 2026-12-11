@@ -908,7 +908,14 @@ func (t *Transport) ConsumeContext(ctx context.Context, options *ConsumerOptions
 	if producer == nil {
 		return nil, fmt.Errorf("%w: Producer with id %q not found", ErrNotFound, options.ProducerId)
 	}
-	var rtpParameters *RtpParameters
+	if (options.Pipe || t.Type() == TransportPipe) && options.RtpParameters != nil {
+		return nil, errors.New("RtpParameters override is not supported on pipe transports")
+	}
+
+	var (
+		rtpParameters      *RtpParameters
+		consumerRtpMapping *ConsumerRtpMapping
+	)
 
 	if t.Type() == TransportPipe {
 		rtpParameters = getPipeConsumerRtpParameters(
@@ -920,12 +927,22 @@ func (t *Transport) ConsumeContext(ctx context.Context, options *ConsumerOptions
 			enableRtx = unref(options.EnableRtx, true)
 			err       error
 		)
-		rtpParameters, err = getConsumerRtpParameters(
-			producer.ConsumableRtpParameters(), options.RtpCapabilities, options.Pipe, enableRtx, t.data.EnableBwe)
-		if err != nil {
-			return nil, err
+
+		if options.RtpParameters != nil {
+			rtpParameters, err = getConsumerRtpParameters(
+				producer.ConsumableRtpParameters(), options.RtpParameters, options.Pipe, enableRtx, t.data.EnableBwe)
+			if err != nil {
+				return nil, err
+			}
+			consumerRtpMapping = getConsumerRtpMapping(producer.ConsumableRtpParameters(), rtpParameters)
+		} else {
+			rtpParameters, err = getConsumerRtpParameters(
+				producer.ConsumableRtpParameters(), options.RtpCapabilities, options.Pipe, enableRtx, t.data.EnableBwe)
+			if err != nil {
+				return nil, err
+			}
 		}
-		if !options.Pipe {
+		if !options.Pipe && len(rtpParameters.Mid) == 0 {
 			if len(options.Mid) > 0 {
 				rtpParameters.Mid = options.Mid
 			} else {
@@ -956,7 +973,8 @@ func (t *Transport) ConsumeContext(ctx context.Context, options *ConsumerOptions
 						TemporalLayer: options.PreferredLayers.TemporalLayer,
 					}
 				}),
-				IgnoreDtx: options.IgnoreDtx,
+				IgnoreDtx:          options.IgnoreDtx,
+				ConsumerRtpMapping: convertConsumerRtpMapping(consumerRtpMapping),
 			},
 		},
 	})
