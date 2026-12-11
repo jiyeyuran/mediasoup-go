@@ -563,7 +563,9 @@ func TestConsumerCloseByOthers(t *testing.T) {
 
 func TestConsumerWithRtpParametersOverride(t *testing.T) {
 	// Per-Consumer egress PT / header-extension-id remap relies on worker-side
-	// support that landed after mediasoup-worker 3.19.21.
+	// support that landed after mediasoup-worker 3.19.21. The assertions that
+	// depend on it are additionally gated by
+	// skipUnlessWorkerSupportsConsumerRtpMapping().
 	skipIfWorkerVersionAtMost(t, "3.19.21")
 
 	router := createRouter(nil)
@@ -598,7 +600,7 @@ func TestConsumerWithRtpParametersOverride(t *testing.T) {
 	wireRtxPt := uint8(97)
 	wireMidId := uint8((consumableMid.Id % 14) + 1)
 
-	t.Run("rewrites egress PT / ext-id and keeps supportedCodecPayloadTypes keyed by producer PT", func(t *testing.T) {
+	t.Run("rewrites egress PT / ext-id", func(t *testing.T) {
 		override := &RtpParameters{
 			Mid: "video0",
 			Codecs: []*RtpCodecParameters{
@@ -649,11 +651,15 @@ func TestConsumerWithRtpParametersOverride(t *testing.T) {
 		require.NotEmpty(t, dump.RtpParameters.HeaderExtensions)
 		assert.Equal(t, wireMidId, dump.RtpParameters.HeaderExtensions[0].Id)
 
-		// supportedCodecPayloadTypes must be keyed by the producer-consumable
-		// PT (not the wire PT), otherwise incoming packets would be dropped.
-		assert.Contains(t, dump.SupportedCodecPayloadTypes, int(consumableH264.PayloadType))
-		assert.Contains(t, dump.SupportedCodecPayloadTypes, int(consumableRtx.PayloadType))
-		assert.NotContains(t, dump.SupportedCodecPayloadTypes, int(wireH264Pt))
+		t.Run("keeps supportedCodecPayloadTypes keyed by producer PT", func(t *testing.T) {
+			skipUnlessWorkerSupportsConsumerRtpMapping(t)
+
+			// supportedCodecPayloadTypes must be keyed by the producer-consumable
+			// PT (not the wire PT), otherwise incoming packets would be dropped.
+			assert.Contains(t, dump.SupportedCodecPayloadTypes, int(consumableH264.PayloadType))
+			assert.Contains(t, dump.SupportedCodecPayloadTypes, int(consumableRtx.PayloadType))
+			assert.NotContains(t, dump.SupportedCodecPayloadTypes, int(wireH264Pt))
+		})
 
 		require.NoError(t, videoConsumer.Close())
 	})

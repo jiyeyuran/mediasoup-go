@@ -69,6 +69,19 @@ func compareSemver(a, b string) int {
 	return 0
 }
 
+// skipUnlessWorkerSupportsConsumerRtpMapping skips tests that rely on the worker
+// rewriting egress payload types / header-extension ids per Consumer
+// (ConsumerRtpMapping). No upstream mediasoup-worker release implements it, so
+// it is opt-in via MEDIASOUP_WORKER_CONSUMER_RTP_MAPPING=1.
+func skipUnlessWorkerSupportsConsumerRtpMapping(t *testing.T) {
+	t.Helper()
+	if os.Getenv("MEDIASOUP_WORKER_CONSUMER_RTP_MAPPING") != "1" {
+		t.Skip(
+			"skipped: set MEDIASOUP_WORKER_CONSUMER_RTP_MAPPING=1 for workers that implement consumer RTP mapping",
+		)
+	}
+}
+
 func newTestWorker(options ...Option) *Worker {
 	defaultOptions := []Option{
 		func(o *WorkerSettings) {
