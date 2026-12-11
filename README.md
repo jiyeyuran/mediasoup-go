@@ -8,6 +8,7 @@ The following table shows which mediasoup versions are supported by each mediaso
 
 | mediasoup-go version | Supported mediasoup version |
 | -------------------- | --------------------------- |
+| v2.8.x               | v3.32.2~v3.34.1             |
 | v2.7.x               | v3.32.2                     |
 | v2.6.x               | v3.26.0                     |
 | v2.5.x               | v3.26.0                     |

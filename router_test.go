@@ -331,11 +331,6 @@ func TestCreatePipeTransport(t *testing.T) {
 		}, pipeConsumer.RtpParameters().Codecs)
 		assert.Equal(t, []*RtpHeaderExtensionParameters{
 			{
-				Uri:     "https://aomediacodec.github.io/av1-rtp-spec/#dependency-descriptor-rtp-header-extension",
-				Id:      7,
-				Encrypt: false,
-			},
-			{
 				Uri:     "urn:3gpp:video-orientation",
 				Id:      8,
 				Encrypt: false,
@@ -783,11 +778,6 @@ func TestPipeToRouter(t *testing.T) {
 		}, pipeConsumer.RtpParameters().Codecs)
 		assert.EqualValues(t, []*RtpHeaderExtensionParameters{
 			{
-				Uri:     "https://aomediacodec.github.io/av1-rtp-spec/#dependency-descriptor-rtp-header-extension",
-				Id:      7,
-				Encrypt: false,
-			},
-			{
 				Uri:     "urn:3gpp:video-orientation",
 				Id:      8,
 				Encrypt: false,
@@ -835,11 +825,6 @@ func TestPipeToRouter(t *testing.T) {
 		}, pipeProducer.RtpParameters().Codecs)
 		assert.Equal(t, []*RtpHeaderExtensionParameters{
 			{
-				Uri:     "https://aomediacodec.github.io/av1-rtp-spec/#dependency-descriptor-rtp-header-extension",
-				Id:      7,
-				Encrypt: false,
-			},
-			{
 				Uri:     "urn:3gpp:video-orientation",
 				Id:      8,
 				Encrypt: false,
@@ -861,6 +846,56 @@ func TestPipeToRouter(t *testing.T) {
 			},
 		}, pipeProducer.RtpParameters().HeaderExtensions)
 		assert.True(t, pipeProducer.Paused())
+	})
+
+	t.Run("pipeToRouter gives dependency-descriptor to the pipe Consumer if the Producer has it", func(t *testing.T) {
+		const dependencyDescriptorUri = "https://aomediacodec.github.io/av1-rtp-spec/#dependency-descriptor-rtp-header-extension"
+
+		// Use own Routers to not affect the Transport counts asserted by the other
+		// subtests.
+		localRouter1 := createRouter(worker1)
+		localRouter2 := createRouter(worker2)
+
+		videoTransport, err := localRouter1.CreateWebRtcTransport(&WebRtcTransportOptions{
+			ListenInfos: []TransportListenInfo{
+				{Ip: "127.0.0.1"},
+			},
+		})
+		require.NoError(t, err)
+
+		videoProducer, err := videoTransport.Produce(&ProducerOptions{
+			Kind: MediaKindVideo,
+			RtpParameters: &RtpParameters{
+				Mid: "VIDEO",
+				Codecs: []*RtpCodecParameters{
+					{
+						MimeType:    "video/VP8",
+						PayloadType: 101,
+						ClockRate:   90000,
+						RtcpFeedback: []*RtcpFeedback{
+							{Type: "nack", Parameter: "pli"},
+							{Type: "ccm", Parameter: "fir"},
+						},
+					},
+				},
+				HeaderExtensions: []*RtpHeaderExtensionParameters{
+					{Uri: "urn:ietf:params:rtp-hdrext:sdes:mid", Id: 1},
+					{Uri: dependencyDescriptorUri, Id: 12},
+				},
+				Encodings: []*RtpEncodingParameters{{Ssrc: 22222222}},
+				Rtcp:      &RtcpParameters{Cname: "qwerty1234"},
+			},
+		})
+		require.NoError(t, err)
+
+		result, err := localRouter1.PipeToRouter(&PipeToRouterOptions{
+			ProducerId: videoProducer.Id(),
+			Router:     localRouter2,
+		})
+		require.NoError(t, err)
+
+		assert.Contains(t, result.PipeConsumer.RtpParameters().HeaderExtensions, &RtpHeaderExtensionParameters{Uri: dependencyDescriptorUri, Id: 7})
+		assert.Contains(t, result.PipeProducer.RtpParameters().HeaderExtensions, &RtpHeaderExtensionParameters{Uri: dependencyDescriptorUri, Id: 7})
 	})
 
 	t.Run("pipeToRouter on the same Worker generates a new id when KeepId is unset", func(t *testing.T) {

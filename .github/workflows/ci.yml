@@ -13,9 +13,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # FBS is generated from 3.32.2; older workers (e.g. 3.20.0) omit SendResponse
-        # and still try io_uring, so they are not protocol-compatible with this binding.
-        worker_version: ["3.32.2"]
+        # FBS is generated from 3.34.1 and unchanged since 3.32.2, so both workers are
+        # protocol-compatible. Older workers (e.g. 3.20.0) omit SendResponse and still
+        # try io_uring, so they are not.
+        worker_version: ["3.32.2", "3.34.1"]
 
     steps:
       - name: Checkout code
