@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	FbsChannel "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Channel"
+	FbsChannel "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/Channel"
 )
 
 type Handler func(ctx context.Context, notification *FbsChannel.ChannelNotificationT)

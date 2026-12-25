@@ -8,7 +8,7 @@ The following table shows which mediasoup versions are supported by each mediaso
 
 | mediasoup-go version | Supported mediasoup version |
 | -------------------- | --------------------------- |
-| v2.9.x               | v3.40.0                     |
+| v3.0.x               | v3.40.0                     |
 | v2.8.x               | v3.32.2~v3.34.1             |
 | v2.7.x               | v3.32.2                     |
 | v2.6.x               | v3.26.0                     |
@@ -22,10 +22,26 @@ The following table shows which mediasoup versions are supported by each mediaso
 
 Note: Make sure to download the prebuilt mediasoup worker that matches the version you are using. Be aware that future mediasoup releases may change the FlatBuffers (fbs) protocol, which can break compatibility with mediasoup-go — always use a worker version that matches the mediasoup-go release you are running or rebuild the worker accordingly.
 
-### Upgrading to v2.9
+### Migrating from v2 to v3
 
-Keep the `/v2` module path and deploy mediasoup-worker 3.40.0 together with
-the Go library. Earlier workers use an incompatible channel protocol.
+1. Change your imports from `github.com/jiyeyuran/mediasoup-go/v2` to
+   `github.com/jiyeyuran/mediasoup-go/v3`. The package name remains `mediasoup`.
+2. Run `go get github.com/jiyeyuran/mediasoup-go/v3@v3.0.0` and `go mod tidy`.
+3. Update the API calls below and run your tests with
+   [mediasoup-worker 3.40.0](https://github.com/versatica/mediasoup/releases/tag/3.40.0).
+   Deploy the Go application and worker together. Earlier workers use an
+   incompatible channel protocol.
+
+| v2 usage | v3 replacement |
+| --- | --- |
+| `PlainTransportOptions.RtcpMux` | Set `RtcpListenInfo` for a separate RTCP port. Leave it nil to share the RTP port. |
+| `TransportListenIp` | Use `TransportListenInfo` with `Ip` and `AnnouncedAddress`. |
+| Consumer-specific dump structs | Read `ConsumerDump.RtpStreams` and layer fields directly. RTX parameters are in each stream's `Params`. |
+| `RecvRtpHeaderExtensions` | Read `RecvRtpExtensionMapping` on the transport dump. |
+| RTP packet trace layer indices | Check `SpatialLayer` and `TemporalLayer` for nil before dereferencing. |
+| Channel observer labels such as `TRANSPORT_PRODUCE` | Update metrics and filters to use names such as `TransportProduce`. |
+
+#### Reading statistics
 
 `GetStats()` and `GetStatsContext()` return `[]mediasoup.Stats`. Each record has
 an ID, a type and a timestamp in milliseconds since the Unix epoch. Select
@@ -47,9 +63,7 @@ for _, record := range records {
 }
 ```
 
-Remove `PlainTransportOptions.RtcpMux`. To use a separate RTCP port, supply
-`RtcpListenInfo`. Leave it nil to multiplex RTP and RTCP. See the
-[2.9.0 changelog](CHANGELOG.md#290) for other API changes.
+See the [3.0.0 changelog](CHANGELOG.md#300) for the full list of changes.
 
 ## Features
 
@@ -67,13 +81,17 @@ Remove `PlainTransportOptions.RtcpMux`. To use a separate RTCP port, supply
 
 ## Installation
 
+```sh
+go get github.com/jiyeyuran/mediasoup-go/v3@v3.0.0
+```
+
 ```go
-import "github.com/jiyeyuran/mediasoup-go/v2"
+import "github.com/jiyeyuran/mediasoup-go/v3"
 ```
 
 ## Documentation
 
-- [Go API Documentation](https://pkg.go.dev/github.com/jiyeyuran/mediasoup-go/v2) — the package
+- [Go API Documentation](https://pkg.go.dev/github.com/jiyeyuran/mediasoup-go/v3) — the package
   overview covers the worker binary requirement, the object graph, close cascades and the event
   model, and the examples there cover the usual SFU shape, worker death, multi-core and metrics
 - [Official mediasoup Documentation](https://mediasoup.org/documentation/v3/mediasoup/api/)
@@ -89,8 +107,7 @@ See [mediasoup-go-demo](https://github.com/jiyeyuran/mediasoup-go-demo) for a co
 package main
 
 import (
-    "github.com/jiyeyuran/mediasoup-go/v2"
-    // ... other imports
+    "github.com/jiyeyuran/mediasoup-go/v3"
 )
 
 func main() {
@@ -100,10 +117,16 @@ func main() {
         panic(err)
     }
 
+    defer worker.Close()
+
     // Create router
     router, err := worker.CreateRouter(&mediasoup.RouterOptions{
         // Configure media codecs
     })
+
+    if err != nil {
+        panic(err)
+    }
 
     // Create WebRTC transport
     transport, err := router.CreateWebRtcTransport(&mediasoup.WebRtcTransportOptions{
@@ -112,8 +135,12 @@ func main() {
         },
     })
 
-    // Use the transport to produce/consume media
-    // ...
+    if err != nil {
+        panic(err)
+    }
+
+    // Use the transport to produce or consume media.
+    _ = transport
 }
 ```
 
@@ -137,7 +164,7 @@ import (
     "context"
     "log"
 
-    "github.com/jiyeyuran/mediasoup-go/v2"
+    "github.com/jiyeyuran/mediasoup-go/v3"
 )
 
 func main() {

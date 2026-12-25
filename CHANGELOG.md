@@ -1,17 +1,18 @@
 # Changelog
 
-### 2.9.0
+### 3.0.0
 
 Sync with [mediasoup **v3.40.0**](https://github.com/versatica/mediasoup/blob/3.40.0/CHANGELOG.md#3400).
-Upgrade the Go library and mediasoup-worker together. The new FlatBuffers
-channel protocol is incompatible with earlier workers.
+Change imports to `github.com/jiyeyuran/mediasoup-go/v3` and upgrade
+mediasoup-worker to 3.40.0 together with the Go library. The new
+FlatBuffers channel protocol is incompatible with earlier workers.
 
 - **Breaking change** — `GetStats()` and `GetStatsContext()` now return
   `[]Stats` on transports, producers, consumers, data producers and data
   consumers. The old stat types are replaced by 11 typed records covering
   transports, tuples, certificates, SCTP, codecs, local and remote RTP
   streams, data producers and data consumers. See the
-  [migration example](README.md#upgrading-to-v29).
+  [v2 to v3 migration guide](README.md#migrating-from-v2-to-v3).
 - **Breaking change** — `PlainTransportOptions.RtcpListenInfo` now determines
   whether RTCP has a separate port. Remove `RtcpMux` from options. The
   deprecated `TransportListenIp` type has also been removed.

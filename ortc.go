@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jiyeyuran/mediasoup-go/v2/internal/h264"
+	"github.com/jiyeyuran/mediasoup-go/v3/internal/h264"
 )
 
 var availablePayloadTypes = [...]uint8{

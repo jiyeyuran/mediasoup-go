@@ -9,13 +9,13 @@ import (
 	"strings"
 	"sync"
 
-	FbsWorker "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS"
-	FbsChannel "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Channel"
-	FbsRTC "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC"
-	FbsICE "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/ICE"
-	FbsSRTPTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/SRTP/Types"
-	FbsTransportTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/TransportTypes"
-	"github.com/jiyeyuran/mediasoup-go/v2/internal/channel"
+	FbsWorker "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS"
+	FbsChannel "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/Channel"
+	FbsRTC "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC"
+	FbsICE "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/ICE"
+	FbsSRTPTypes "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/SRTP/Types"
+	FbsTransportTypes "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/TransportTypes"
+	"github.com/jiyeyuran/mediasoup-go/v3/internal/channel"
 )
 
 type routerData struct {

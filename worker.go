@@ -17,10 +17,10 @@ import (
 	"syscall"
 	"time"
 
-	FbsWorker "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS"
-	FbsChannel "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Channel"
-	FbsTransportTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/TransportTypes"
-	"github.com/jiyeyuran/mediasoup-go/v2/internal/channel"
+	FbsWorker "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS"
+	FbsChannel "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/Channel"
+	FbsTransportTypes "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/TransportTypes"
+	"github.com/jiyeyuran/mediasoup-go/v3/internal/channel"
 )
 
 // MEDIASOUP_WORKER_VERSION is the mediasoup C++ subprocess protocol version.

@@ -3,7 +3,7 @@ package channel
 import (
 	"context"
 
-	FbsChannel "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Channel"
+	FbsChannel "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/Channel"
 )
 
 type wrappedContextKeyType struct{}

@@ -5,10 +5,10 @@ import (
 	"log/slog"
 	"sync"
 
-	FbsWorker "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS"
-	FbsChannel "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Channel"
-	FbsRTC "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC"
-	"github.com/jiyeyuran/mediasoup-go/v2/internal/channel"
+	FbsWorker "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS"
+	FbsChannel "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/Channel"
+	FbsRTC "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC"
+	"github.com/jiyeyuran/mediasoup-go/v3/internal/channel"
 )
 
 // WebRtcServer brings the ability to listen on a single UDP/TCP port to WebRtcTransports.

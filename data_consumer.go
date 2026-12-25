@@ -6,10 +6,10 @@ import (
 	"slices"
 	"unsafe"
 
-	FbsChannel "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Channel"
-	FbsRTC "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC"
-	FbsDataConsumerTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/DataConsumerTypes"
-	"github.com/jiyeyuran/mediasoup-go/v2/internal/channel"
+	FbsChannel "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/Channel"
+	FbsRTC "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC"
+	FbsDataConsumerTypes "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/DataConsumerTypes"
+	"github.com/jiyeyuran/mediasoup-go/v3/internal/channel"
 )
 
 var (

@@ -6,7 +6,7 @@ import (
 	"log"
 	"time"
 
-	"github.com/jiyeyuran/mediasoup-go/v2"
+	"github.com/jiyeyuran/mediasoup-go/v3"
 )
 
 // The usual shape of an SFU: one worker, one router per room, and one transport

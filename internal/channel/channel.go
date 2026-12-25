@@ -12,8 +12,8 @@ import (
 	"time"
 
 	flatbuffers "github.com/google/flatbuffers/go"
-	FbsChannel "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Channel"
-	FbsRTC "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC"
+	FbsChannel "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/Channel"
+	FbsRTC "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC"
 )
 
 const (

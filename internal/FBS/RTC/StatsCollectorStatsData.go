@@ -6,9 +6,9 @@ import (
 	flatbuffers "github.com/google/flatbuffers/go"
 	"strconv"
 
-	FBS__RTC__DTLS__Types "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/DTLS/Types"
-	FBS__RTC__RTP "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/RTP"
-	FBS__RTC__RTP__Types "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/RTP/Types"
+	FBS__RTC__DTLS__Types "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/DTLS/Types"
+	FBS__RTC__RTP "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/RTP"
+	FBS__RTC__RTP__Types "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/RTP/Types"
 )
 
 type StatsCollectorStatsData byte

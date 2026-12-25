@@ -5,7 +5,7 @@ package RTC
 import (
 	flatbuffers "github.com/google/flatbuffers/go"
 
-	FBS__RTC__ConsumerTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/ConsumerTypes"
+	FBS__RTC__ConsumerTypes "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/ConsumerTypes"
 )
 
 type ConsumerEnableTraceEventRequestT struct {

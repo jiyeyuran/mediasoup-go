@@ -9,9 +9,9 @@ import (
 	"time"
 
 	flatbuffers "github.com/google/flatbuffers/go"
-	FbsWorker "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS"
-	FbsChannel "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Channel"
-	FbsRTC "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC"
+	FbsWorker "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS"
+	FbsChannel "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/Channel"
+	FbsRTC "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC"
 	"github.com/stretchr/testify/require"
 )
 

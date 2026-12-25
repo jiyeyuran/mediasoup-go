@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"math"
 
-	FbsRTPTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/RTP/Types"
+	FbsRTPTypes "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/RTP/Types"
 )
 
 func convertRtpParameters(rtpParameters *RtpParameters) *FbsRTPTypes.RtpParametersT {

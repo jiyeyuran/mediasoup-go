@@ -3,7 +3,7 @@ package mediasoup
 import (
 	"testing"
 
-	FbsSCTPTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/SCTP/Types"
+	FbsSCTPTypes "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/SCTP/Types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

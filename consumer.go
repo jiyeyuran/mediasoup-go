@@ -5,11 +5,11 @@ import (
 	"log/slog"
 	"strings"
 
-	FbsChannel "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Channel"
-	FbsRTC "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC"
-	FbsConsumerTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/ConsumerTypes"
-	FbsRTP "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/RTP"
-	"github.com/jiyeyuran/mediasoup-go/v2/internal/channel"
+	FbsChannel "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/Channel"
+	FbsRTC "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC"
+	FbsConsumerTypes "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/ConsumerTypes"
+	FbsRTP "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/RTP"
+	"github.com/jiyeyuran/mediasoup-go/v3/internal/channel"
 )
 
 type consumerData struct {

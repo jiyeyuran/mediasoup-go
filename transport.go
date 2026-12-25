@@ -10,16 +10,16 @@ import (
 	"sync"
 	"sync/atomic"
 
-	FbsChannel "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Channel"
-	FbsRTC "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC"
-	FbsDTLSTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/DTLS/Types"
-	FbsDataConsumerTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/DataConsumerTypes"
-	FbsDataProducerTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/DataProducerTypes"
-	FbsICE "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/ICE"
-	FbsRTPTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/RTP/Types"
-	FbsSCTPTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/SCTP/Types"
-	FbsTransportTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/TransportTypes"
-	"github.com/jiyeyuran/mediasoup-go/v2/internal/channel"
+	FbsChannel "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/Channel"
+	FbsRTC "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC"
+	FbsDTLSTypes "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/DTLS/Types"
+	FbsDataConsumerTypes "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/DataConsumerTypes"
+	FbsDataProducerTypes "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/DataProducerTypes"
+	FbsICE "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/ICE"
+	FbsRTPTypes "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/RTP/Types"
+	FbsSCTPTypes "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/SCTP/Types"
+	FbsTransportTypes "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/TransportTypes"
+	"github.com/jiyeyuran/mediasoup-go/v3/internal/channel"
 )
 
 type internalTransportData struct {

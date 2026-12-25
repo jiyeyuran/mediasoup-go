@@ -6,8 +6,8 @@ import (
 	flatbuffers "github.com/google/flatbuffers/go"
 	"strconv"
 
-	FBS "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS"
-	FBS__RTC "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC"
+	FBS "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS"
+	FBS__RTC "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC"
 )
 
 type ChannelRequestResponseBody byte

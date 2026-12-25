@@ -4,9 +4,9 @@ import (
 	"testing"
 
 	flatbuffers "github.com/google/flatbuffers/go"
-	FbsRTC "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC"
-	FbsRTP "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/RTP"
-	FbsRTPTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/RTP/Types"
+	FbsRTC "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC"
+	FbsRTP "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/RTP"
+	FbsRTPTypes "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/RTP/Types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

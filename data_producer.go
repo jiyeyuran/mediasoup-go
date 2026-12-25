@@ -5,10 +5,10 @@ import (
 	"log/slog"
 	"unsafe"
 
-	FbsChannel "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Channel"
-	FbsRTC "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC"
-	FbsDataProducerTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/DataProducerTypes"
-	"github.com/jiyeyuran/mediasoup-go/v2/internal/channel"
+	FbsChannel "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/Channel"
+	FbsRTC "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC"
+	FbsDataProducerTypes "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/DataProducerTypes"
+	"github.com/jiyeyuran/mediasoup-go/v3/internal/channel"
 )
 
 type dataProducerData struct {

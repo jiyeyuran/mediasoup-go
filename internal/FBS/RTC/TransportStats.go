@@ -5,9 +5,9 @@ package RTC
 import (
 	flatbuffers "github.com/google/flatbuffers/go"
 
-	FBS__RTC__DTLS__Types "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/DTLS/Types"
-	FBS__RTC__ICE__Types "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/ICE/Types"
-	FBS__RTC__SCTP__Types "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/SCTP/Types"
+	FBS__RTC__DTLS__Types "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/DTLS/Types"
+	FBS__RTC__ICE__Types "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/ICE/Types"
+	FBS__RTC__SCTP__Types "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/SCTP/Types"
 )
 
 type TransportStatsT struct {

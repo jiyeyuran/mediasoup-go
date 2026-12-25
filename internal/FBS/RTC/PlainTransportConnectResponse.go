@@ -5,7 +5,7 @@ package RTC
 import (
 	flatbuffers "github.com/google/flatbuffers/go"
 
-	FBS__RTC__SRTP__Types "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/SRTP/Types"
+	FBS__RTC__SRTP__Types "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/SRTP/Types"
 )
 
 type PlainTransportConnectResponseT struct {

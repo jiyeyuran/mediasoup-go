@@ -5,9 +5,9 @@ package RTC
 import (
 	flatbuffers "github.com/google/flatbuffers/go"
 
-	FBS__RTC__ConsumerTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/ConsumerTypes"
-	FBS__RTC__RTP "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/RTP"
-	FBS__RTC__RTP__Types "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/RTP/Types"
+	FBS__RTC__ConsumerTypes "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/ConsumerTypes"
+	FBS__RTC__RTP "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/RTP"
+	FBS__RTC__RTP__Types "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/RTP/Types"
 )
 
 type ConsumerDumpT struct {

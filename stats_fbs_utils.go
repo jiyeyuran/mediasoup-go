@@ -3,10 +3,10 @@ package mediasoup
 import (
 	"strings"
 
-	FbsRTC "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC"
-	FbsDTLSTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/DTLS/Types"
-	FbsRTP "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/RTP"
-	FbsRTPTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/RTP/Types"
+	FbsRTC "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC"
+	FbsDTLSTypes "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/DTLS/Types"
+	FbsRTP "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/RTP"
+	FbsRTPTypes "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/RTP/Types"
 )
 
 func parseStats(response *FbsRTC.StatsCollectorGetStatsResponseT) []Stats {
