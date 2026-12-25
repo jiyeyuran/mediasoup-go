@@ -3,7 +3,7 @@ package channel
 import (
 	"context"
 
-	FbsNotification "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Notification"
+	FbsChannel "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Channel"
 )
 
 type wrappedContextKeyType struct{}
@@ -11,7 +11,7 @@ type wrappedContextKeyType struct{}
 var wrappedContextKey = wrappedContextKeyType{}
 
 type WrappedContext struct {
-	Event     FbsNotification.Event
+	Event     FbsChannel.ChannelNotificationBody
 	HandlerId string
 	Context   context.Context
 }

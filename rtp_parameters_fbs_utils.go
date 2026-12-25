@@ -4,18 +4,18 @@ import (
 	"encoding/json"
 	"math"
 
-	FbsRtpParameters "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RtpParameters"
+	FbsRTPTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/RTP/Types"
 )
 
-func convertRtpParameters(rtpParameters *RtpParameters) *FbsRtpParameters.RtpParametersT {
+func convertRtpParameters(rtpParameters *RtpParameters) *FbsRTPTypes.RtpParametersT {
 	// Unknown header extension URIs cannot be represented in the worker, so drop them.
-	headerExtensions := make([]*FbsRtpParameters.RtpHeaderExtensionParametersT, 0, len(rtpParameters.HeaderExtensions))
+	headerExtensions := make([]*FbsRTPTypes.RtpHeaderExtensionParametersT, 0, len(rtpParameters.HeaderExtensions))
 	for _, item := range rtpParameters.HeaderExtensions {
 		uri, ok := convertHeaderExtensionUri(item.Uri)
 		if !ok {
 			continue
 		}
-		headerExtensions = append(headerExtensions, &FbsRtpParameters.RtpHeaderExtensionParametersT{
+		headerExtensions = append(headerExtensions, &FbsRTPTypes.RtpHeaderExtensionParametersT{
 			Uri:        uri,
 			Id:         item.Id,
 			Encrypt:    item.Encrypt,
@@ -23,19 +23,19 @@ func convertRtpParameters(rtpParameters *RtpParameters) *FbsRtpParameters.RtpPar
 		})
 	}
 
-	return &FbsRtpParameters.RtpParametersT{
+	return &FbsRTPTypes.RtpParametersT{
 		Mid: rtpParameters.Mid,
 		Codecs: collect(rtpParameters.Codecs,
-			func(item *RtpCodecParameters) *FbsRtpParameters.RtpCodecParametersT {
-				return &FbsRtpParameters.RtpCodecParametersT{
+			func(item *RtpCodecParameters) *FbsRTPTypes.RtpCodecParametersT {
+				return &FbsRTPTypes.RtpCodecParametersT{
 					MimeType:    item.MimeType,
 					PayloadType: item.PayloadType,
 					ClockRate:   item.ClockRate,
 					Channels:    orElse(item.Channels > 0, ref(item.Channels), nil),
 					Parameters:  convertRtpCodecSpecificParameters(&item.Parameters),
 					RtcpFeedback: collect(item.RtcpFeedback,
-						func(item *RtcpFeedback) *FbsRtpParameters.RtcpFeedbackT {
-							return &FbsRtpParameters.RtcpFeedbackT{
+						func(item *RtcpFeedback) *FbsRTPTypes.RtcpFeedbackT {
+							return &FbsRTPTypes.RtcpFeedbackT{
 								Type:      item.Type,
 								Parameter: item.Parameter,
 							}
@@ -44,13 +44,13 @@ func convertRtpParameters(rtpParameters *RtpParameters) *FbsRtpParameters.RtpPar
 			}),
 		HeaderExtensions: headerExtensions,
 		Encodings: collect(rtpParameters.Encodings,
-			func(item *RtpEncodingParameters) *FbsRtpParameters.RtpEncodingParametersT {
-				return &FbsRtpParameters.RtpEncodingParametersT{
+			func(item *RtpEncodingParameters) *FbsRTPTypes.RtpEncodingParametersT {
+				return &FbsRTPTypes.RtpEncodingParametersT{
 					Ssrc:             orElse(item.Ssrc > 0, ref(item.Ssrc), nil),
 					Rid:              item.Rid,
 					CodecPayloadType: item.CodecPayloadType,
-					Rtx: ifElse(item.Rtx != nil, func() *FbsRtpParameters.RtxT {
-						return &FbsRtpParameters.RtxT{
+					Rtx: ifElse(item.Rtx != nil, func() *FbsRTPTypes.RtpRtxParametersT {
+						return &FbsRTPTypes.RtpRtxParametersT{
 							Ssrc: item.Rtx.Ssrc,
 						}
 					}),
@@ -60,13 +60,13 @@ func convertRtpParameters(rtpParameters *RtpParameters) *FbsRtpParameters.RtpPar
 				}
 			},
 		),
-		Rtcp: ifElse(rtpParameters.Rtcp != nil, func() *FbsRtpParameters.RtcpParametersT {
-			return &FbsRtpParameters.RtcpParametersT{
+		Rtcp: ifElse(rtpParameters.Rtcp != nil, func() *FbsRTPTypes.RtcpParametersT {
+			return &FbsRTPTypes.RtcpParametersT{
 				Cname:       rtpParameters.Rtcp.Cname,
 				ReducedSize: unref(rtpParameters.Rtcp.ReducedSize, true),
 			}
-		}, func() *FbsRtpParameters.RtcpParametersT {
-			return &FbsRtpParameters.RtcpParametersT{
+		}, func() *FbsRTPTypes.RtcpParametersT {
+			return &FbsRTPTypes.RtcpParametersT{
 				ReducedSize: true,
 			}
 		}),
@@ -74,7 +74,7 @@ func convertRtpParameters(rtpParameters *RtpParameters) *FbsRtpParameters.RtpPar
 	}
 }
 
-func parseRtpParameters(rtpParameters *FbsRtpParameters.RtpParametersT) *RtpParameters {
+func parseRtpParameters(rtpParameters *FbsRTPTypes.RtpParametersT) *RtpParameters {
 	return &RtpParameters{
 		Mid:              rtpParameters.Mid,
 		Codecs:           collect(rtpParameters.Codecs, parseRtpCodecParameters),
@@ -85,25 +85,19 @@ func parseRtpParameters(rtpParameters *FbsRtpParameters.RtpParametersT) *RtpPara
 	}
 }
 
-func parseRtpCodecParameters(codec *FbsRtpParameters.RtpCodecParametersT) *RtpCodecParameters {
+func parseRtpCodecParameters(codec *FbsRTPTypes.RtpCodecParametersT) *RtpCodecParameters {
 	h := H{}
 
 	for _, param := range codec.Parameters {
 		switch param.Value.Type {
-		case FbsRtpParameters.ValueBoolean:
-			h[param.Name] = param.Value.Value.(*FbsRtpParameters.BooleanT).Value
+		case FbsRTPTypes.KeyValueParametersValueKeyValueParametersInteger:
+			h[param.Key] = param.Value.Value.(*FbsRTPTypes.KeyValueParametersIntegerT).Value
 
-		case FbsRtpParameters.ValueInteger32:
-			h[param.Name] = param.Value.Value.(*FbsRtpParameters.Integer32T).Value
+		case FbsRTPTypes.KeyValueParametersValueKeyValueParametersDouble:
+			h[param.Key] = param.Value.Value.(*FbsRTPTypes.KeyValueParametersDoubleT).Value
 
-		case FbsRtpParameters.ValueDouble:
-			h[param.Name] = param.Value.Value.(*FbsRtpParameters.DoubleT).Value
-
-		case FbsRtpParameters.ValueString:
-			h[param.Name] = param.Value.Value.(*FbsRtpParameters.StringT).Value
-
-		case FbsRtpParameters.ValueInteger32Array:
-			h[param.Name] = param.Value.Value.(*FbsRtpParameters.Integer32ArrayT).Value
+		case FbsRTPTypes.KeyValueParametersValueKeyValueParametersString:
+			h[param.Key] = param.Value.Value.(*FbsRTPTypes.KeyValueParametersStringT).Value
 		}
 	}
 
@@ -124,33 +118,22 @@ func parseRtpCodecParameters(codec *FbsRtpParameters.RtpCodecParametersT) *RtpCo
 	}
 }
 
-func convertRtpCodecSpecificParameters(params *RtpCodecSpecificParameters) []*FbsRtpParameters.ParameterT {
+func convertRtpCodecSpecificParameters(params *RtpCodecSpecificParameters) []*FbsRTPTypes.KeyValueParametersEntryT {
 	h := H{}
 	data, _ := json.Marshal(params)
 	json.Unmarshal(data, &h)
 
-	parameters := make([]*FbsRtpParameters.ParameterT, 0, len(h))
+	parameters := make([]*FbsRTPTypes.KeyValueParametersEntryT, 0, len(h))
 
 	for k, v := range h {
 		switch val := v.(type) {
 		case string:
-			parameters = append(parameters, &FbsRtpParameters.ParameterT{
-				Name: k,
-				Value: &FbsRtpParameters.ValueT{
-					Type: FbsRtpParameters.ValueString,
-					Value: &FbsRtpParameters.StringT{
+			parameters = append(parameters, &FbsRTPTypes.KeyValueParametersEntryT{
+				Key: k,
+				Value: &FbsRTPTypes.KeyValueParametersValueT{
+					Type: FbsRTPTypes.KeyValueParametersValueKeyValueParametersString,
+					Value: &FbsRTPTypes.KeyValueParametersStringT{
 						Value: val,
-					},
-				},
-			})
-
-		case bool:
-			parameters = append(parameters, &FbsRtpParameters.ParameterT{
-				Name: k,
-				Value: &FbsRtpParameters.ValueT{
-					Type: FbsRtpParameters.ValueBoolean,
-					Value: &FbsRtpParameters.BooleanT{
-						Value: orElse[byte](val, 1, 0),
 					},
 				},
 			})
@@ -158,77 +141,67 @@ func convertRtpCodecSpecificParameters(params *RtpCodecSpecificParameters) []*Fb
 		case float64:
 			// handle Integer.
 			if math.Floor(val) == val {
-				parameters = append(parameters, &FbsRtpParameters.ParameterT{
-					Name: k,
-					Value: &FbsRtpParameters.ValueT{
-						Type: FbsRtpParameters.ValueInteger32,
-						Value: &FbsRtpParameters.Integer32T{
+				parameters = append(parameters, &FbsRTPTypes.KeyValueParametersEntryT{
+					Key: k,
+					Value: &FbsRTPTypes.KeyValueParametersValueT{
+						Type: FbsRTPTypes.KeyValueParametersValueKeyValueParametersInteger,
+						Value: &FbsRTPTypes.KeyValueParametersIntegerT{
 							Value: int32(val),
 						},
 					},
 				})
 			} else {
-				parameters = append(parameters, &FbsRtpParameters.ParameterT{
-					Name: k,
-					Value: &FbsRtpParameters.ValueT{
-						Type: FbsRtpParameters.ValueDouble,
-						Value: &FbsRtpParameters.DoubleT{
+				parameters = append(parameters, &FbsRTPTypes.KeyValueParametersEntryT{
+					Key: k,
+					Value: &FbsRTPTypes.KeyValueParametersValueT{
+						Type: FbsRTPTypes.KeyValueParametersValueKeyValueParametersDouble,
+						Value: &FbsRTPTypes.KeyValueParametersDoubleT{
 							Value: val,
 						},
 					},
 				})
 			}
 
-		case []int32:
-			parameters = append(parameters, &FbsRtpParameters.ParameterT{
-				Name: k,
-				Value: &FbsRtpParameters.ValueT{
-					Type: FbsRtpParameters.ValueInteger32Array,
-					Value: &FbsRtpParameters.Integer32ArrayT{
-						Value: v.([]int32),
-					},
-				},
-			})
 		}
 	}
 
 	return parameters
 }
 
-func parseRtpHeaderExtensionParameters(headerExtension *FbsRtpParameters.RtpHeaderExtensionParametersT) *RtpHeaderExtensionParameters {
+func parseRtpHeaderExtensionParameters(headerExtension *FbsRTPTypes.RtpHeaderExtensionParametersT) *RtpHeaderExtensionParameters {
 	uri := ""
 	switch headerExtension.Uri {
-	case FbsRtpParameters.RtpHeaderExtensionUriMid:
+	case FbsRTPTypes.RtpHeaderExtensionUriTypeMID:
 		uri = "urn:ietf:params:rtp-hdrext:sdes:mid"
 
-	case FbsRtpParameters.RtpHeaderExtensionUriRtpStreamId:
+	case FbsRTPTypes.RtpHeaderExtensionUriTypeRTP_STREAM_ID:
 		uri = "urn:ietf:params:rtp-hdrext:sdes:rtp-stream-id"
 
-	case FbsRtpParameters.RtpHeaderExtensionUriRepairRtpStreamId:
+	case FbsRTPTypes.RtpHeaderExtensionUriTypeREPAIRED_RTP_STREAM_ID:
 		uri = "urn:ietf:params:rtp-hdrext:sdes:repaired-rtp-stream-id"
 
-	case FbsRtpParameters.RtpHeaderExtensionUriAbsSendTime:
+	case FbsRTPTypes.RtpHeaderExtensionUriTypeABS_SEND_TIME:
 		uri = "http://www.webrtc.org/experiments/rtp-hdrext/abs-send-time"
 
-	case FbsRtpParameters.RtpHeaderExtensionUriTransportWideCcDraft01:
+	case FbsRTPTypes.RtpHeaderExtensionUriTypeTRANSPORT_WIDE_CC_01:
 		uri = "http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01"
 
-	case FbsRtpParameters.RtpHeaderExtensionUriSsrcAudioLevel:
+	case FbsRTPTypes.RtpHeaderExtensionUriTypeSSRC_AUDIO_LEVEL:
 		uri = "urn:ietf:params:rtp-hdrext:ssrc-audio-level"
 
-	case FbsRtpParameters.RtpHeaderExtensionUriDependencyDescriptor:
+	case FbsRTPTypes.RtpHeaderExtensionUriTypeDEPENDENCY_DESCRIPTOR:
 		uri = "https://aomediacodec.github.io/av1-rtp-spec/#dependency-descriptor-rtp-header-extension"
 
-	case FbsRtpParameters.RtpHeaderExtensionUriVideoOrientation:
+	case FbsRTPTypes.RtpHeaderExtensionUriTypeVIDEO_ORIENTATION:
 		uri = "urn:3gpp:video-orientation"
 
-	case FbsRtpParameters.RtpHeaderExtensionUriAbsCaptureTime:
+	case FbsRTPTypes.RtpHeaderExtensionUriTypeABS_CAPTURE_TIME:
 		uri = "http://www.webrtc.org/experiments/rtp-hdrext/abs-capture-time"
 
-	case FbsRtpParameters.RtpHeaderExtensionUriPlayoutDelay:
+	case FbsRTPTypes.RtpHeaderExtensionUriTypePLAYOUT_DELAY:
 		uri = "urn:ietf:params:rtp-hdrext:playout-delay"
 
-	case FbsRtpParameters.RtpHeaderExtensionUriMediasoupPacketId:
+	case FbsRTPTypes.RtpHeaderExtensionUriTypeMEDIASOUP_PACKET_ID:
 		uri = "urn:mediasoup:params:rtp-hdrext:packet-id"
 	}
 
@@ -239,54 +212,54 @@ func parseRtpHeaderExtensionParameters(headerExtension *FbsRtpParameters.RtpHead
 	}
 }
 
-func convertHeaderExtensionUri(uri string) (FbsRtpParameters.RtpHeaderExtensionUri, bool) {
+func convertHeaderExtensionUri(uri string) (FbsRTPTypes.RtpHeaderExtensionUriType, bool) {
 	switch uri {
 	case "urn:ietf:params:rtp-hdrext:sdes:mid":
-		return FbsRtpParameters.RtpHeaderExtensionUriMid, true
+		return FbsRTPTypes.RtpHeaderExtensionUriTypeMID, true
 
 	case "urn:ietf:params:rtp-hdrext:sdes:rtp-stream-id":
-		return FbsRtpParameters.RtpHeaderExtensionUriRtpStreamId, true
+		return FbsRTPTypes.RtpHeaderExtensionUriTypeRTP_STREAM_ID, true
 
 	case "urn:ietf:params:rtp-hdrext:sdes:repaired-rtp-stream-id":
-		return FbsRtpParameters.RtpHeaderExtensionUriRepairRtpStreamId, true
+		return FbsRTPTypes.RtpHeaderExtensionUriTypeREPAIRED_RTP_STREAM_ID, true
 
 	case "http://www.webrtc.org/experiments/rtp-hdrext/abs-send-time":
-		return FbsRtpParameters.RtpHeaderExtensionUriAbsSendTime, true
+		return FbsRTPTypes.RtpHeaderExtensionUriTypeABS_SEND_TIME, true
 
 	case "http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01":
-		return FbsRtpParameters.RtpHeaderExtensionUriTransportWideCcDraft01, true
+		return FbsRTPTypes.RtpHeaderExtensionUriTypeTRANSPORT_WIDE_CC_01, true
 
 	case "urn:ietf:params:rtp-hdrext:ssrc-audio-level":
-		return FbsRtpParameters.RtpHeaderExtensionUriSsrcAudioLevel, true
+		return FbsRTPTypes.RtpHeaderExtensionUriTypeSSRC_AUDIO_LEVEL, true
 
 	case "https://aomediacodec.github.io/av1-rtp-spec/#dependency-descriptor-rtp-header-extension":
-		return FbsRtpParameters.RtpHeaderExtensionUriDependencyDescriptor, true
+		return FbsRTPTypes.RtpHeaderExtensionUriTypeDEPENDENCY_DESCRIPTOR, true
 
 	case "urn:3gpp:video-orientation":
-		return FbsRtpParameters.RtpHeaderExtensionUriVideoOrientation, true
+		return FbsRTPTypes.RtpHeaderExtensionUriTypeVIDEO_ORIENTATION, true
 
 	case "http://www.webrtc.org/experiments/rtp-hdrext/abs-capture-time":
-		return FbsRtpParameters.RtpHeaderExtensionUriAbsCaptureTime, true
+		return FbsRTPTypes.RtpHeaderExtensionUriTypeABS_CAPTURE_TIME, true
 
 	case "urn:ietf:params:rtp-hdrext:playout-delay":
-		return FbsRtpParameters.RtpHeaderExtensionUriPlayoutDelay, true
+		return FbsRTPTypes.RtpHeaderExtensionUriTypePLAYOUT_DELAY, true
 
 	case "urn:mediasoup:params:rtp-hdrext:packet-id":
-		return FbsRtpParameters.RtpHeaderExtensionUriMediasoupPacketId, true
+		return FbsRTPTypes.RtpHeaderExtensionUriTypeMEDIASOUP_PACKET_ID, true
 
 	default:
 		return 0, false
 	}
 }
 
-func parseRtcpFeedback(rtcpFeedback *FbsRtpParameters.RtcpFeedbackT) *RtcpFeedback {
+func parseRtcpFeedback(rtcpFeedback *FbsRTPTypes.RtcpFeedbackT) *RtcpFeedback {
 	return &RtcpFeedback{
 		Type:      rtcpFeedback.Type,
 		Parameter: rtcpFeedback.Parameter,
 	}
 }
 
-func parseRtpEncodingParameters(encoding *FbsRtpParameters.RtpEncodingParametersT) *RtpEncodingParameters {
+func parseRtpEncodingParameters(encoding *FbsRTPTypes.RtpEncodingParametersT) *RtpEncodingParameters {
 	return &RtpEncodingParameters{
 		Ssrc:             unref(encoding.Ssrc),
 		Rid:              encoding.Rid,
@@ -300,7 +273,7 @@ func parseRtpEncodingParameters(encoding *FbsRtpParameters.RtpEncodingParameters
 	}
 }
 
-func parseRtcpParameters(rtcp *FbsRtpParameters.RtcpParametersT) *RtcpParameters {
+func parseRtcpParameters(rtcp *FbsRTPTypes.RtcpParametersT) *RtcpParameters {
 	if rtcp == nil {
 		return nil
 	}

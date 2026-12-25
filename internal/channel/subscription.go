@@ -4,14 +4,14 @@ import (
 	"context"
 	"sync"
 
-	FbsNotification "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Notification"
+	FbsChannel "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Channel"
 )
 
-type Handler func(ctx context.Context, notification *FbsNotification.NotificationT)
+type Handler func(ctx context.Context, notification *FbsChannel.ChannelNotificationT)
 
 type Msg struct {
 	Context context.Context
-	Data    *FbsNotification.NotificationT
+	Data    *FbsChannel.ChannelNotificationT
 	next    *Msg
 }
 

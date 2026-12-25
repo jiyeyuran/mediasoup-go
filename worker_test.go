@@ -327,7 +327,7 @@ func TestWorkerChannelRequestObserver(t *testing.T) {
 	router, err := worker.CreateRouter(&RouterOptions{})
 	require.NoError(t, err)
 
-	createRouter := findRequestStats(observed(), "WORKER_CREATE_ROUTER")
+	createRouter := findRequestStats(observed(), "WorkerCreateRouter")
 	require.NotNil(t, createRouter, "the create router request was not reported")
 	assert.NoError(t, createRouter.Err)
 	assert.Positive(t, createRouter.Duration)
@@ -341,7 +341,7 @@ func TestWorkerChannelRequestObserver(t *testing.T) {
 	dump, err := transport.Dump()
 	require.NoError(t, err)
 
-	transportDump := findRequestStats(observed(), "TRANSPORT_DUMP")
+	transportDump := findRequestStats(observed(), "TransportDump")
 	require.NotNil(t, transportDump, "the transport dump request was not reported")
 	assert.Equal(t, dump.Id, transportDump.HandlerID, "requests are addressed to the object")
 
@@ -349,7 +349,7 @@ func TestWorkerChannelRequestObserver(t *testing.T) {
 	// dropped.
 	require.Error(t, transport.SetMaxIncomingBitrate(100))
 
-	rejected := findRequestStats(observed(), "TRANSPORT_SET_MAX_INCOMING_BITRATE")
+	rejected := findRequestStats(observed(), "TransportSetMaxIncomingBitrate")
 	assert.Nil(t, rejected, "a direct transport rejects this before it reaches the worker")
 
 	_, err = router.CreateWebRtcTransport(&WebRtcTransportOptions{
@@ -361,7 +361,7 @@ func TestWorkerChannelRequestObserver(t *testing.T) {
 	})
 	require.Error(t, err, "an inverted port range must be rejected")
 
-	rejected = findRequestStats(observed(), "ROUTER_CREATE_WEBRTCTRANSPORT")
+	rejected = findRequestStats(observed(), "RouterCreateWebRtcTransport")
 	require.NotNil(t, rejected, "the rejected request was not reported")
 	assert.Error(t, rejected.Err)
 	assert.Positive(t, rejected.Duration)

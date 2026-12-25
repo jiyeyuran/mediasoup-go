@@ -5,11 +5,9 @@ import (
 	"log/slog"
 	"unsafe"
 
-	FbsDataProducer "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/DataProducer"
-	FbsNotification "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Notification"
-	FbsRequest "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Request"
-	FbsTransport "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Transport"
-
+	FbsChannel "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Channel"
+	FbsRTC "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC"
+	FbsDataProducerTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/DataProducerTypes"
 	"github.com/jiyeyuran/mediasoup-go/v2/internal/channel"
 )
 
@@ -104,12 +102,11 @@ func (p *DataProducer) CloseContext(ctx context.Context) error {
 	}
 	p.logger.DebugContext(ctx, "Close()")
 
-	_, err := p.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodTRANSPORT_CLOSE_DATAPRODUCER,
+	_, err := p.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: p.data.TransportId,
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyTransport_CloseDataProducerRequest,
-			Value: &FbsTransport.CloseDataProducerRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyTransportCloseDataProducer,
+			Value: &FbsRTC.TransportCloseDataProducerRequestT{
 				DataProducerId: p.Id(),
 			},
 		},
@@ -134,18 +131,21 @@ func (p *DataProducer) Dump() (*DataProducerDump, error) {
 func (p *DataProducer) DumpContext(ctx context.Context) (*DataProducerDump, error) {
 	p.logger.DebugContext(ctx, "Dump()")
 
-	msg, err := p.channel.Request(ctx, &FbsRequest.RequestT{
+	msg, err := p.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: p.Id(),
-		Method:    FbsRequest.MethodDATAPRODUCER_DUMP,
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyDataProducerDump,
+			Value: &FbsRTC.DataProducerDumpRequestT{},
+		},
 	})
 	if err != nil {
 		return nil, err
 	}
-	resp := msg.(*FbsDataProducer.DumpResponseT)
+	resp := msg.(*FbsRTC.DataProducerDumpT)
 	dump := &DataProducerDump{
 		Id:       resp.Id,
 		Paused:   resp.Paused,
-		Type:     orElse(resp.Type == FbsDataProducer.TypeDIRECT, DataProducerDirect, DataProducerSctp),
+		Type:     orElse(resp.Type == FbsDataProducerTypes.TypeDIRECT, DataProducerDirect, DataProducerSctp),
 		Label:    resp.Label,
 		Protocol: resp.Protocol,
 	}
@@ -163,32 +163,24 @@ func (p *DataProducer) DumpContext(ctx context.Context) (*DataProducerDump, erro
 }
 
 // GetStats returns DataProducer stats.
-func (p *DataProducer) GetStats() ([]*DataProducerStat, error) {
+func (p *DataProducer) GetStats() ([]Stats, error) {
 	return p.GetStatsContext(context.Background())
 }
 
-func (p *DataProducer) GetStatsContext(ctx context.Context) ([]*DataProducerStat, error) {
+func (p *DataProducer) GetStatsContext(ctx context.Context) ([]Stats, error) {
 	p.logger.DebugContext(ctx, "GetStats()")
 
-	msg, err := p.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodDATAPRODUCER_GET_STATS,
+	msg, err := p.channel.Request(ctx, &FbsChannel.ChannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyDataProducerGetStats,
+			Value: &FbsRTC.DataProducerGetStatsRequestT{},
+		},
 		HandlerId: p.Id(),
 	})
 	if err != nil {
 		return nil, err
 	}
-	resp := msg.(*FbsDataProducer.GetStatsResponseT)
-
-	return []*DataProducerStat{
-		{
-			Type:             "data-producer",
-			Timestamp:        resp.Timestamp,
-			Label:            resp.Label,
-			Protocol:         resp.Protocol,
-			MessagesReceived: resp.MessagesReceived,
-			BytesReceived:    resp.BytesReceived,
-		},
-	}, nil
+	return parseStats(msg.(*FbsRTC.StatsCollectorGetStatsResponseT)), nil
 }
 
 // Pause the DataProducer.
@@ -201,8 +193,11 @@ func (p *DataProducer) PauseContext(ctx context.Context) error {
 
 	p.mu.Lock()
 
-	_, err := p.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodDATAPRODUCER_PAUSE,
+	_, err := p.channel.Request(ctx, &FbsChannel.ChannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyDataProducerPause,
+			Value: &FbsRTC.DataProducerPauseRequestT{},
+		},
 		HandlerId: p.Id(),
 	})
 	if err != nil {
@@ -233,8 +228,11 @@ func (p *DataProducer) ResumeContext(ctx context.Context) error {
 
 	p.mu.Lock()
 
-	_, err := p.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodDATAPRODUCER_RESUME,
+	_, err := p.channel.Request(ctx, &FbsChannel.ChannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyDataProducerResume,
+			Value: &FbsRTC.DataProducerResumeRequestT{},
+		},
 		HandlerId: p.Id(),
 	})
 	if err != nil {
@@ -318,12 +316,11 @@ func (p *DataProducer) send(ctx context.Context, data []byte, ppid SctpPayloadTy
 		option(opts)
 	}
 
-	return p.channel.Notify(ctx, &FbsNotification.NotificationT{
-		Event:     FbsNotification.EventDATAPRODUCER_SEND,
+	return p.channel.Notify(ctx, &FbsChannel.ChannelNotificationT{
 		HandlerId: p.Id(),
-		Body: &FbsNotification.BodyT{
-			Type: FbsNotification.BodyDataProducer_SendNotification,
-			Value: &FbsDataProducer.SendNotificationT{
+		Body: &FbsChannel.ChannelNotificationBodyT{
+			Type: FbsChannel.ChannelNotificationBodyDataProducerSend,
+			Value: &FbsRTC.DataProducerSendNotificationT{
 				Data:               data,
 				Ppid:               uint32(opts.PPID),
 				Subchannels:        opts.Subchannels,

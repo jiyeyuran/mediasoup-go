@@ -1,5 +1,35 @@
 # Changelog
 
+### 2.9.0
+
+Sync with [mediasoup **v3.40.0**](https://github.com/versatica/mediasoup/blob/3.40.0/CHANGELOG.md#3400).
+Upgrade the Go library and mediasoup-worker together. The new FlatBuffers
+channel protocol is incompatible with earlier workers.
+
+- **Breaking change** — `GetStats()` and `GetStatsContext()` now return
+  `[]Stats` on transports, producers, consumers, data producers and data
+  consumers. The old stat types are replaced by 11 typed records covering
+  transports, tuples, certificates, SCTP, codecs, local and remote RTP
+  streams, data producers and data consumers. See the
+  [migration example](README.md#upgrading-to-v29).
+- **Breaking change** — `PlainTransportOptions.RtcpListenInfo` now determines
+  whether RTCP has a separate port. Remove `RtcpMux` from options. The
+  deprecated `TransportListenIp` type has also been removed.
+- **Breaking change** — `ConsumerDump` exposes `RtpStreams` and layer fields
+  directly. RTX parameters live on `RtpStreamDump.Params`. Transport dumps
+  expose `RecvRtpExtensionMapping` in place of `RecvRtpHeaderExtensions`.
+  RTP packet trace layer indices are now optional pointers.
+- Channel request observers receive the worker's new method names such as
+  `TransportProduce` in place of `TRANSPORT_PRODUCE`.
+- `TransportListenInfo.TcpValidationTimeoutMs` sets the ICE validation timeout
+  for accepted TCP connections on WebRTC servers and transports. Nil uses
+  10000 ms, zero disables the timeout and UDP ignores the setting.
+- With `ConsumerOptions.Pipe` enabled, a consumer negotiates the MID extension
+  only when an explicit MID is provided.
+- Plain transports honor the selected SRTP crypto suite.
+- The 3.40.0 worker fixes SCTP buffered amount notifications, ICE tuple
+  selection, SRTP and pipe overhead accounting, and RTP stream scores.
+
 ### 2.8.0
 
 Sync with mediasoup **v3.34.1**. The worker FlatBuffers protocol is unchanged

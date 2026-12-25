@@ -4,16 +4,16 @@ import (
 	"errors"
 	"strings"
 
-	FbsRtpPacket "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RtpPacket"
-	FbsRtpParameters "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RtpParameters"
-	FbsSctpAssociation "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/SctpAssociation"
-	FbsSctpParameters "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/SctpParameters"
-	FbsSrtpParameters "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/SrtpParameters"
-	FbsTransport "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Transport"
-	FbsWebRtcTransport "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/WebRtcTransport"
+	FbsRTC "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC"
+	FbsDTLSTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/DTLS/Types"
+	FbsRTP "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/RTP"
+	FbsRTPTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/RTP/Types"
+	FbsSCTPTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/SCTP/Types"
+	FbsSRTPTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/SRTP/Types"
+	FbsTransportTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/TransportTypes"
 )
 
-func parseTransportTuple(tuple *FbsTransport.TupleT) *TransportTuple {
+func parseTransportTuple(tuple *FbsRTC.TransportTupleT) *TransportTuple {
 	if tuple == nil {
 		return nil
 	}
@@ -22,18 +22,18 @@ func parseTransportTuple(tuple *FbsTransport.TupleT) *TransportTuple {
 		LocalPort:    tuple.LocalPort,
 		Protocol:     TransportProtocol(strings.ToLower(tuple.Protocol.String())),
 		RemoteIp:     tuple.RemoteIp,
-		RemotePort:   tuple.RemotePort,
+		RemotePort:   unref(tuple.RemotePort),
 	}
 }
 
-func parseRtpPacketDump(packet *FbsRtpPacket.DumpT) *RtpPacketDump {
+func parseRtpPacketDump(packet *FbsRTP.PacketDumpT) *RtpPacketDump {
 	if packet == nil {
 		return nil
 	}
 	return ref(RtpPacketDump(*packet))
 }
 
-func parseSctpParameters(sctpParameters *FbsSctpParameters.SctpParametersT) *SctpParameters {
+func parseSctpParameters(sctpParameters *FbsSCTPTypes.SctpParametersT) *SctpParameters {
 	if sctpParameters == nil {
 		return nil
 	}
@@ -50,7 +50,7 @@ func parseSctpParameters(sctpParameters *FbsSctpParameters.SctpParametersT) *Sct
 
 // parseSctpNegotiatedCapabilities returns nil until the SCTP association has been negotiated,
 // since the worker reports zeroed capabilities while the association is not connected.
-func parseSctpNegotiatedCapabilities(capabilities *FbsSctpAssociation.SctpNegotiatedCapabilitiesT) *SctpNegotiatedCapabilities {
+func parseSctpNegotiatedCapabilities(capabilities *FbsSCTPTypes.SctpNegotiatedCapabilitiesT) *SctpNegotiatedCapabilities {
 	if capabilities == nil ||
 		(capabilities.NegotiatedMaxOutboundStreams == 0 && capabilities.NegotiatedMaxInboundStreams == 0) {
 		return nil
@@ -68,13 +68,13 @@ func convertTransportOptions(
 	enableSctp bool,
 	options SctpOptions,
 	isDataChannel bool,
-) (*FbsTransport.OptionsT, error) {
+) (*FbsRTC.TransportOptionsT, error) {
 	sctpZeroChecksum, err := serializeSctpZeroChecksum(options.SctpZeroChecksum)
 	if err != nil {
 		return nil, err
 	}
 
-	return &FbsTransport.OptionsT{
+	return &FbsRTC.TransportOptionsT{
 		EnableBwe:                                   *bwe.EnableBwe,
 		InitialAvailableOutgoingBitrate:             positiveUint64(bwe.InitialAvailableOutgoingBitrate),
 		MaxIncomingBitrate:                          positiveUint64(bwe.MaxIncomingBitrate),
@@ -92,14 +92,14 @@ func convertTransportOptions(
 	}, nil
 }
 
-func serializeSctpZeroChecksum(value SctpZeroChecksum) (FbsTransport.SctpZeroChecksum, error) {
+func serializeSctpZeroChecksum(value SctpZeroChecksum) (FbsSCTPTypes.SctpZeroChecksum, error) {
 	switch value {
 	case SctpZeroChecksumNone:
-		return FbsTransport.SctpZeroChecksumNONE, nil
+		return FbsSCTPTypes.SctpZeroChecksumNONE, nil
 	case SctpZeroChecksumSctpOverDtls:
-		return FbsTransport.SctpZeroChecksumSCTP_OVER_DTLS, nil
+		return FbsSCTPTypes.SctpZeroChecksumSCTP_OVER_DTLS, nil
 	case SctpZeroChecksumTrustedNetwork:
-		return FbsTransport.SctpZeroChecksumTRUSTED_NETWORK, nil
+		return FbsSCTPTypes.SctpZeroChecksumTRUSTED_NETWORK, nil
 	default:
 		return 0, errors.New("invalid SctpZeroChecksum: " + string(value))
 	}
@@ -112,7 +112,7 @@ func positiveUint64(value uint64) *uint64 {
 	return ref(value)
 }
 
-func parseSrtpParameters(srtpParameters *FbsSrtpParameters.SrtpParametersT) *SrtpParameters {
+func parseSrtpParameters(srtpParameters *FbsSRTPTypes.SrtpParametersT) *SrtpParameters {
 	if srtpParameters == nil {
 		return nil
 	}
@@ -122,12 +122,12 @@ func parseSrtpParameters(srtpParameters *FbsSrtpParameters.SrtpParametersT) *Srt
 	}
 }
 
-func convertSrtpParameters(srtpParameters *SrtpParameters) (*FbsSrtpParameters.SrtpParametersT, error) {
+func convertSrtpParameters(srtpParameters *SrtpParameters) (*FbsSRTPTypes.SrtpParametersT, error) {
 	if srtpParameters == nil {
 		return nil, nil
 	}
 	key := strings.ToUpper(string(srtpParameters.CryptoSuite))
-	cryptoSuite, ok := FbsSrtpParameters.EnumValuesSrtpCryptoSuite[key]
+	cryptoSuite, ok := FbsSRTPTypes.EnumValuesSrtpCryptoSuite[key]
 	if !ok {
 		return nil, errors.New("invalid SrtpCryptoSuite: " + key)
 	}
@@ -135,19 +135,19 @@ func convertSrtpParameters(srtpParameters *SrtpParameters) (*FbsSrtpParameters.S
 	if len(keyBase64) == 0 {
 		return nil, errors.New("invalid SrtpParameters: missing KeyBase64")
 	}
-	return &FbsSrtpParameters.SrtpParametersT{
+	return &FbsSRTPTypes.SrtpParametersT{
 		CryptoSuite: cryptoSuite,
 		KeyBase64:   srtpParameters.KeyBase64,
 	}, nil
 }
 
-func convertRtpEncodingParameters(encoding *RtpEncodingParameters) *FbsRtpParameters.RtpEncodingParametersT {
-	return &FbsRtpParameters.RtpEncodingParametersT{
+func convertRtpEncodingParameters(encoding *RtpEncodingParameters) *FbsRTPTypes.RtpEncodingParametersT {
+	return &FbsRTPTypes.RtpEncodingParametersT{
 		Ssrc:             orElse(encoding.Ssrc > 0, ref(encoding.Ssrc), nil),
 		Rid:              encoding.Rid,
 		CodecPayloadType: encoding.CodecPayloadType,
-		Rtx: ifElse(encoding.Rtx != nil, func() *FbsRtpParameters.RtxT {
-			return &FbsRtpParameters.RtxT{Ssrc: encoding.Rtx.Ssrc}
+		Rtx: ifElse(encoding.Rtx != nil, func() *FbsRTPTypes.RtpRtxParametersT {
+			return &FbsRTPTypes.RtpRtxParametersT{Ssrc: encoding.Rtx.Ssrc}
 		}),
 		Dtx:             encoding.Dtx,
 		ScalabilityMode: encoding.ScalabilityMode,
@@ -155,48 +155,49 @@ func convertRtpEncodingParameters(encoding *RtpEncodingParameters) *FbsRtpParame
 	}
 }
 
-func convertTransportListenInfo(info TransportListenInfo) *FbsTransport.ListenInfoT {
-	return &FbsTransport.ListenInfoT{
-		Protocol:         orElse(info.Protocol == TransportProtocolTCP, FbsTransport.ProtocolTCP, FbsTransport.ProtocolUDP),
+func convertTransportListenInfo(info TransportListenInfo) *FbsTransportTypes.ListenInfoT {
+	return &FbsTransportTypes.ListenInfoT{
+		Protocol:         orElse(info.Protocol == TransportProtocolTCP, FbsTransportTypes.ProtocolTCP, FbsTransportTypes.ProtocolUDP),
 		Ip:               info.Ip,
 		AnnouncedAddress: info.AnnouncedAddress,
 		ExposeInternalIp: info.ExposeInternalIp,
 		Port:             info.Port,
-		PortRange: &FbsTransport.PortRangeT{
+		PortRange: &FbsTransportTypes.PortRangeT{
 			Min: info.PortRange.Min,
 			Max: info.PortRange.Max,
 		},
-		Flags: &FbsTransport.SocketFlagsT{
+		Flags: &FbsTransportTypes.SocketFlagsT{
 			Ipv6Only:     info.Flags.IPv6Only,
 			UdpReusePort: info.Flags.UDPReusePort,
 		},
-		SendBufferSize: info.SendBufferSize,
-		RecvBufferSize: info.RecvBufferSize,
+		SendBufferSize:         info.SendBufferSize,
+		RecvBufferSize:         info.RecvBufferSize,
+		TcpValidationTimeoutMs: unref(info.TcpValidationTimeoutMs, 10000),
 	}
 }
 
-func convertDtlsFingerprint(item DtlsFingerprint) *FbsWebRtcTransport.FingerprintT {
-	var algorithm FbsWebRtcTransport.FingerprintAlgorithm
+func convertDtlsFingerprint(item DtlsFingerprint) *FbsDTLSTypes.DtlsFingerprintT {
+	var algorithm FbsDTLSTypes.DtlsFingerprintAlgorithm
 
 	switch item.Algorithm {
 	case "sha-1":
-		algorithm = FbsWebRtcTransport.FingerprintAlgorithmSHA1
+		algorithm = FbsDTLSTypes.DtlsFingerprintAlgorithmSHA1
 
 	case "sha-224":
-		algorithm = FbsWebRtcTransport.FingerprintAlgorithmSHA224
+		algorithm = FbsDTLSTypes.DtlsFingerprintAlgorithmSHA224
 
 	case "sha-256":
-		algorithm = FbsWebRtcTransport.FingerprintAlgorithmSHA256
+		algorithm = FbsDTLSTypes.DtlsFingerprintAlgorithmSHA256
 
 	case "sha-384":
-		algorithm = FbsWebRtcTransport.FingerprintAlgorithmSHA384
+		algorithm = FbsDTLSTypes.DtlsFingerprintAlgorithmSHA384
 
 	case "sha-512":
-		algorithm = FbsWebRtcTransport.FingerprintAlgorithmSHA512
+		algorithm = FbsDTLSTypes.DtlsFingerprintAlgorithmSHA512
 
 	default:
 		key := strings.ToUpper(strings.Join(strings.Split(item.Algorithm, "-"), ""))
-		algorithm = FbsWebRtcTransport.EnumValuesFingerprintAlgorithm[key]
+		algorithm = FbsDTLSTypes.EnumValuesDtlsFingerprintAlgorithm[key]
 	}
 
 	// avoid mediasoup crash
@@ -204,29 +205,29 @@ func convertDtlsFingerprint(item DtlsFingerprint) *FbsWebRtcTransport.Fingerprin
 		item.Value = "unknown"
 	}
 
-	return &FbsWebRtcTransport.FingerprintT{
+	return &FbsDTLSTypes.DtlsFingerprintT{
 		Algorithm: algorithm,
 		Value:     item.Value,
 	}
 }
 
-func parseDtlsFingerprint(item *FbsWebRtcTransport.FingerprintT) DtlsFingerprint {
+func parseDtlsFingerprint(item *FbsDTLSTypes.DtlsFingerprintT) DtlsFingerprint {
 	var algorithm string
 
 	switch item.Algorithm {
-	case FbsWebRtcTransport.FingerprintAlgorithmSHA1:
+	case FbsDTLSTypes.DtlsFingerprintAlgorithmSHA1:
 		algorithm = "sha-1"
 
-	case FbsWebRtcTransport.FingerprintAlgorithmSHA224:
+	case FbsDTLSTypes.DtlsFingerprintAlgorithmSHA224:
 		algorithm = "sha-224"
 
-	case FbsWebRtcTransport.FingerprintAlgorithmSHA256:
+	case FbsDTLSTypes.DtlsFingerprintAlgorithmSHA256:
 		algorithm = "sha-256"
 
-	case FbsWebRtcTransport.FingerprintAlgorithmSHA384:
+	case FbsDTLSTypes.DtlsFingerprintAlgorithmSHA384:
 		algorithm = "sha-384"
 
-	case FbsWebRtcTransport.FingerprintAlgorithmSHA512:
+	case FbsDTLSTypes.DtlsFingerprintAlgorithmSHA512:
 		algorithm = "sha-512"
 
 	default:

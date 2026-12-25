@@ -8,6 +8,7 @@ The following table shows which mediasoup versions are supported by each mediaso
 
 | mediasoup-go version | Supported mediasoup version |
 | -------------------- | --------------------------- |
+| v2.9.x               | v3.40.0                     |
 | v2.8.x               | v3.32.2~v3.34.1             |
 | v2.7.x               | v3.32.2                     |
 | v2.6.x               | v3.26.0                     |
@@ -20,6 +21,35 @@ The following table shows which mediasoup versions are supported by each mediaso
 | v1.x.x               | < v3.13.0                   |
 
 Note: Make sure to download the prebuilt mediasoup worker that matches the version you are using. Be aware that future mediasoup releases may change the FlatBuffers (fbs) protocol, which can break compatibility with mediasoup-go — always use a worker version that matches the mediasoup-go release you are running or rebuild the worker accordingly.
+
+### Upgrading to v2.9
+
+Keep the `/v2` module path and deploy mediasoup-worker 3.40.0 together with
+the Go library. Earlier workers use an incompatible channel protocol.
+
+`GetStats()` and `GetStatsContext()` return `[]mediasoup.Stats`. Each record has
+an ID, a type and a timestamp in milliseconds since the Unix epoch. Select
+records by concrete type and use IDs to associate related records. For
+example, an outbound RTP record's `CodecId` references a codec record's `Id`.
+
+```go
+records, err := consumer.GetStats()
+if err != nil {
+    return err
+}
+for _, record := range records {
+    switch s := record.(type) {
+    case *mediasoup.OutboundRtpStats:
+        fmt.Printf("SSRC %d uses codec %s\n", s.Ssrc, s.CodecId)
+    case *mediasoup.CodecStats:
+        fmt.Printf("Codec %s is %s\n", s.Id, s.MimeType)
+    }
+}
+```
+
+Remove `PlainTransportOptions.RtcpMux`. To use a separate RTCP port, supply
+`RtcpListenInfo`. Leave it nil to multiplex RTP and RTCP. See the
+[2.9.0 changelog](CHANGELOG.md#290) for other API changes.
 
 ## Features
 

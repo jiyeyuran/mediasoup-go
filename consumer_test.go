@@ -5,8 +5,8 @@ import (
 	"slices"
 	"testing"
 
-	FbsConsumer "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Consumer"
-	FbsNotification "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Notification"
+	FbsChannel "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Channel"
+	FbsRTC "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -112,7 +112,10 @@ func TestConsumerDump(t *testing.T) {
 	audioProducer := createAudioProducer(transport)
 	audioConsumer := createConsumer(transport, audioProducer.Id())
 
-	data, _ := audioConsumer.Dump()
+	data, err := audioConsumer.Dump()
+	require.NoError(t, err)
+	require.Len(t, data.RtpStreams, 1)
+	assert.Equal(t, audioConsumer.RtpParameters().Encodings[0].Ssrc, data.RtpStreams[0].Params.Ssrc)
 
 	assert.Equal(t, audioConsumer.Id(), data.Id)
 	assert.Equal(t, audioConsumer.Kind(), data.Kind)
@@ -225,50 +228,18 @@ func TestConsumerDump(t *testing.T) {
 
 func TestConsumerGetStats(t *testing.T) {
 	transport := createPlainTransport(nil)
-	audioProducer := createAudioProducer(transport)
-	audioConsumer := createConsumer(transport, audioProducer.Id())
-
-	consumerStats, err := audioConsumer.GetStats()
-	assert.NoError(t, err)
-
-	expectedConsumerStats := []*ConsumerStat{}
-	for _, stats := range consumerStats {
-		expectedConsumerStats = append(expectedConsumerStats, &ConsumerStat{
-			Type:     stats.Type,
-			Kind:     stats.Kind,
-			MimeType: stats.MimeType,
-			Ssrc:     stats.Ssrc,
-		})
+	for _, producer := range []*Producer{createAudioProducer(transport), createVideoProducer(transport)} {
+		consumer := createConsumer(transport, producer.Id())
+		records, err := consumer.GetStats()
+		require.NoError(t, err)
+		outbound := findStats[*OutboundRtpStats](t, records)
+		assert.Equal(t, producer.Kind(), outbound.Kind)
+		assert.Equal(t, consumer.RtpParameters().Encodings[0].Ssrc, outbound.Ssrc)
+		assert.Equal(t, "transport-"+transport.Id(), outbound.TransportId)
+		codec := findStats[*CodecStats](t, records)
+		assert.Equal(t, codec.Id, outbound.CodecId)
+		assert.Equal(t, consumer.RtpParameters().Codecs[0].MimeType, codec.MimeType)
 	}
-
-	assert.Contains(t, expectedConsumerStats, &ConsumerStat{
-		Type:     "outbound-rtp",
-		Kind:     "audio",
-		MimeType: "audio/opus",
-		Ssrc:     audioConsumer.RtpParameters().Encodings[0].Ssrc,
-	})
-
-	videoProducer := createVideoProducer(transport)
-	videoConsumer := createConsumer(transport, videoProducer.Id())
-	consumerStats, err = videoConsumer.GetStats()
-	assert.NoError(t, err)
-
-	expectedConsumerStats = []*ConsumerStat{}
-	for _, stats := range consumerStats {
-		expectedConsumerStats = append(expectedConsumerStats, &ConsumerStat{
-			Type:     stats.Type,
-			Kind:     stats.Kind,
-			MimeType: stats.MimeType,
-			Ssrc:     stats.Ssrc,
-		})
-	}
-
-	assert.Contains(t, expectedConsumerStats, &ConsumerStat{
-		Type:     "outbound-rtp",
-		Kind:     "video",
-		MimeType: "video/H264",
-		Ssrc:     videoConsumer.RtpParameters().Encodings[0].Ssrc,
-	})
 }
 
 func TestConsumerPauseAndResume(t *testing.T) {
@@ -419,39 +390,36 @@ func TestConsumerEmitsScore(t *testing.T) {
 		Score:         8,
 	}), 1)
 
-	channel.ProcessNotificationForTesting(&FbsNotification.NotificationT{
+	channel.ProcessNotificationForTesting(&FbsChannel.ChannelNotificationT{
 		HandlerId: audioConsumer.Id(),
-		Event:     FbsNotification.EventCONSUMER_SCORE,
-		Body: &FbsNotification.BodyT{
-			Type: FbsNotification.BodyConsumer_ScoreNotification,
-			Value: &FbsConsumer.ScoreNotificationT{
-				Score: &FbsConsumer.ConsumerScoreT{
+		Body: &FbsChannel.ChannelNotificationBodyT{
+			Type: FbsChannel.ChannelNotificationBodyConsumerScore,
+			Value: &FbsRTC.ConsumerScoreNotificationT{
+				Score: &FbsRTC.ConsumerScoreT{
 					ProducerScore: 10,
 					Score:         9,
 				},
 			},
 		},
 	})
-	channel.ProcessNotificationForTesting(&FbsNotification.NotificationT{
+	channel.ProcessNotificationForTesting(&FbsChannel.ChannelNotificationT{
 		HandlerId: audioConsumer.Id(),
-		Event:     FbsNotification.EventCONSUMER_SCORE,
-		Body: &FbsNotification.BodyT{
-			Type: FbsNotification.BodyConsumer_ScoreNotification,
-			Value: &FbsConsumer.ScoreNotificationT{
-				Score: &FbsConsumer.ConsumerScoreT{
+		Body: &FbsChannel.ChannelNotificationBodyT{
+			Type: FbsChannel.ChannelNotificationBodyConsumerScore,
+			Value: &FbsRTC.ConsumerScoreNotificationT{
+				Score: &FbsRTC.ConsumerScoreT{
 					ProducerScore: 9,
 					Score:         9,
 				},
 			},
 		},
 	})
-	channel.ProcessNotificationForTesting(&FbsNotification.NotificationT{
+	channel.ProcessNotificationForTesting(&FbsChannel.ChannelNotificationT{
 		HandlerId: audioConsumer.Id(),
-		Event:     FbsNotification.EventCONSUMER_SCORE,
-		Body: &FbsNotification.BodyT{
-			Type: FbsNotification.BodyConsumer_ScoreNotification,
-			Value: &FbsConsumer.ScoreNotificationT{
-				Score: &FbsConsumer.ConsumerScoreT{
+		Body: &FbsChannel.ChannelNotificationBodyT{
+			Type: FbsChannel.ChannelNotificationBodyConsumerScore,
+			Value: &FbsRTC.ConsumerScoreNotificationT{
+				Score: &FbsRTC.ConsumerScoreT{
 					ProducerScore: 8,
 					Score:         8,
 				},
@@ -559,4 +527,22 @@ func TestConsumerCloseByOthers(t *testing.T) {
 		router.Close()
 		assert.True(t, audioConsumer.Closed())
 	})
+}
+
+func TestPipeConsumerMid(t *testing.T) {
+	transport := createPlainTransport(nil)
+	producer := createAudioProducer(transport)
+	for _, mid := range []string{"", "audio"} {
+		consumer := createConsumer(transport, producer.Id(), func(options *ConsumerOptions) {
+			options.Pipe = true
+			options.Mid = mid
+		})
+		params := consumer.RtpParameters()
+		assert.Equal(t, mid, params.Mid)
+		hasMid := slices.ContainsFunc(params.HeaderExtensions, func(ext *RtpHeaderExtensionParameters) bool {
+			return ext.Uri == "urn:ietf:params:rtp-hdrext:sdes:mid"
+		})
+		assert.Equal(t, mid != "", hasMid)
+		require.NoError(t, consumer.Close())
+	}
 }

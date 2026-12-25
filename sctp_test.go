@@ -149,16 +149,19 @@ func TestSctpMessage(t *testing.T) {
 	assert.Equal(t, string(sendData), string(recvData))
 	mu.Unlock()
 
+	records, err := transport.GetStats()
+	require.NoError(t, err)
+	sctpStats := findStats[*SctpTransportStats](t, records)
+	assert.EqualValues(t, "connected", sctpStats.State)
+	assert.Equal(t, findStats[*TransportStats](t, records).Id, sctpStats.TransportId)
 	dataProducerStats, err := dataProducer.GetStats()
 	assert.NoError(t, err)
-	assert.Equal(t, &DataProducerStat{
-		Type:             "data-producer",
-		Timestamp:        dataProducerStats[0].Timestamp,
-		Label:            dataProducer.Label(),
-		Protocol:         dataProducer.Protocol(),
-		MessagesReceived: uint64(numMessages),
-		BytesReceived:    uint64(len(sendData)),
-	}, dataProducerStats[0])
+	dataProducerRecord := findStats[*DataProducerStats](t, dataProducerStats)
+	assert.Equal(t, "data-producer", dataProducerRecord.Type)
+	assert.Equal(t, dataProducer.Label(), dataProducerRecord.Label)
+	assert.Equal(t, dataProducer.Protocol(), dataProducerRecord.Protocol)
+	assert.Equal(t, uint64(numMessages), dataProducerRecord.MessagesReceived)
+	assert.Equal(t, uint64(len(sendData)), dataProducerRecord.BytesReceived)
 
 	// A SCTP DataConsumer reports its buffered amount when sending messages.
 	sctpDataConsumer, err := transport.ConsumeData(&DataConsumerOptions{
@@ -189,14 +192,13 @@ func TestSctpMessage(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, sctp.PayloadTypeWebRTCStringEmpty, ppid)
 
-	dataConumserStats, err := dataConsumer.GetStats()
+	dataConsumerStats, err := dataConsumer.GetStats()
 	assert.NoError(t, err)
-	assert.Equal(t, &DataConsumerStat{
-		Type:         "data-consumer",
-		Timestamp:    dataConumserStats[0].Timestamp,
-		Label:        dataConsumer.Label(),
-		Protocol:     dataConsumer.Protocol(),
-		MessagesSent: uint64(numMessages),
-		BytesSent:    uint64(len(sendData)),
-	}, dataConumserStats[0])
+	dataConsumerRecord := findStats[*DataConsumerStats](t, dataConsumerStats)
+	assert.Equal(t, "data-consumer", dataConsumerRecord.Type)
+	assert.Equal(t, dataConsumer.Label(), dataConsumerRecord.Label)
+	assert.Equal(t, dataConsumer.Protocol(), dataConsumerRecord.Protocol)
+	assert.Equal(t, uint64(numMessages), dataConsumerRecord.MessagesSent)
+	assert.Equal(t, uint64(len(sendData)), dataConsumerRecord.BytesSent)
+
 }

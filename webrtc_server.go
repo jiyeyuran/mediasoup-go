@@ -5,9 +5,9 @@ import (
 	"log/slog"
 	"sync"
 
-	FbsRequest "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Request"
-	FbsWebRtcServer "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/WebRtcServer"
-	FbsWorker "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Worker"
+	FbsWorker "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS"
+	FbsChannel "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Channel"
+	FbsRTC "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC"
 	"github.com/jiyeyuran/mediasoup-go/v2/internal/channel"
 )
 
@@ -71,11 +71,10 @@ func (s *WebRtcServer) CloseContext(ctx context.Context) error {
 	}
 	s.logger.DebugContext(ctx, "Close()")
 
-	_, err := s.channel.Request(ctx, &FbsRequest.RequestT{
-		Method: FbsRequest.MethodWORKER_WEBRTCSERVER_CLOSE,
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyWorker_CloseWebRtcServerRequest,
-			Value: &FbsWorker.CloseWebRtcServerRequestT{
+	_, err := s.channel.Request(ctx, &FbsChannel.ChannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyWorkerCloseWebRtcServer,
+			Value: &FbsWorker.WorkerCloseWebRtcServerRequestT{
 				WebRtcServerId: s.Id(),
 			},
 		},
@@ -128,26 +127,29 @@ func (s *WebRtcServer) Dump() (*WebRtcServerDump, error) {
 func (s *WebRtcServer) DumpContext(ctx context.Context) (*WebRtcServerDump, error) {
 	s.logger.DebugContext(ctx, "Dump()")
 
-	val, err := s.channel.Request(ctx, &FbsRequest.RequestT{
+	val, err := s.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: s.Id(),
-		Method:    FbsRequest.MethodWEBRTCSERVER_DUMP,
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyWebRtcServerDump,
+			Value: &FbsRTC.WebRtcServerDumpRequestT{},
+		},
 	})
 	if err != nil {
 		return nil, err
 	}
-	resp := val.(*FbsWebRtcServer.DumpResponseT)
+	resp := val.(*FbsRTC.WebRtcServerDumpT)
 
 	return &WebRtcServerDump{
 		Id: resp.Id,
-		UdpSockets: collect(resp.UdpSockets, func(v *FbsWebRtcServer.IpPortT) IpPort {
+		UdpSockets: collect(resp.UdpSockets, func(v *FbsRTC.WebRtcServerIpPortT) IpPort {
 			return IpPort{Ip: v.Ip, Port: v.Port}
 		}),
-		TcpServers: collect(resp.TcpServers, func(v *FbsWebRtcServer.IpPortT) IpPort {
+		TcpServers: collect(resp.TcpServers, func(v *FbsRTC.WebRtcServerIpPortT) IpPort {
 			return IpPort{Ip: v.Ip, Port: v.Port}
 		}),
 		WebRtcTransportIds: resp.WebRtcTransportIds,
 		LocalIceUsernameFragments: collect(resp.LocalIceUsernameFragments,
-			func(v *FbsWebRtcServer.IceUserNameFragmentT) IceUserNameFragment {
+			func(v *FbsRTC.WebRtcServerIceUserNameFragmentT) IceUserNameFragment {
 				return IceUserNameFragment{
 					LocalIceUsernameFragment: v.LocalIceUsernameFragment,
 					WebRtcTransportId:        v.WebRtcTransportId,

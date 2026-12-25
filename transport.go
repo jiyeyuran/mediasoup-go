@@ -10,21 +10,15 @@ import (
 	"sync"
 	"sync/atomic"
 
-	FbsCommon "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Common"
-	FbsConsumer "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Consumer"
-	FbsDataConsumer "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/DataConsumer"
-	FbsDataProducer "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/DataProducer"
-	FbsDirectTransport "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/DirectTransport"
-	FbsNotification "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Notification"
-	FbsPipeTransport "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/PipeTransport"
-	FbsPlainTransport "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/PlainTransport"
-	FbsRequest "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Request"
-	FbsRouter "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Router"
-	FbsRtpParameters "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RtpParameters"
-	FbsSctpParameters "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/SctpParameters"
-	FbsTransport "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Transport"
-	FbsWebRtcTransport "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/WebRtcTransport"
-
+	FbsChannel "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Channel"
+	FbsRTC "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC"
+	FbsDTLSTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/DTLS/Types"
+	FbsDataConsumerTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/DataConsumerTypes"
+	FbsDataProducerTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/DataProducerTypes"
+	FbsICE "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/ICE"
+	FbsRTPTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/RTP/Types"
+	FbsSCTPTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/SCTP/Types"
+	FbsTransportTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/TransportTypes"
 	"github.com/jiyeyuran/mediasoup-go/v2/internal/channel"
 )
 
@@ -205,12 +199,11 @@ func (t *Transport) CloseContext(ctx context.Context) error {
 	}
 	t.logger.DebugContext(ctx, "Close()")
 
-	_, err := t.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodROUTER_CLOSE_TRANSPORT,
+	_, err := t.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: t.data.RouterId,
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyRouter_CloseTransportRequest,
-			Value: &FbsRouter.CloseTransportRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyRouterCloseTransport,
+			Value: &FbsRTC.RouterCloseTransportRequestT{
 				TransportId: t.Id(),
 			},
 		},
@@ -234,15 +227,18 @@ func (t *Transport) Dump() (*TransportDump, error) {
 func (t *Transport) DumpContext(ctx context.Context) (*TransportDump, error) {
 	t.logger.DebugContext(ctx, "Dump()")
 
-	msg, err := t.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodTRANSPORT_DUMP,
+	msg, err := t.channel.Request(ctx, &FbsChannel.ChannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyTransportDump,
+			Value: &FbsRTC.TransportDumpRequestT{},
+		},
 		HandlerId: t.Id(),
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	parseBaseTransportDump := func(dump *FbsTransport.DumpT) BaseTransportDump {
+	parseBaseTransportDump := func(dump *FbsRTC.TransportBaseDumpT) BaseTransportDump {
 		return BaseTransportDump{
 			Id:          dump.Id,
 			Type:        t.Type(),
@@ -250,50 +246,42 @@ func (t *Transport) DumpContext(ctx context.Context) (*TransportDump, error) {
 			ProducerIds: dump.ProducerIds,
 			ConsumerIds: dump.ConsumerIds,
 			MapSsrcConsumerId: collect(dump.MapSsrcConsumerId,
-				func(item *FbsCommon.Uint32StringT) KeyValue[uint32, string] {
+				func(item *FbsRTC.TransportSsrcConsumerEntryT) KeyValue[uint32, string] {
 					return KeyValue[uint32, string]{
-						Key:   item.Key,
-						Value: item.Value,
+						Key:   item.Ssrc,
+						Value: item.ConsumerId,
 					}
 				}),
 			MapRtxSsrcConsumerId: collect(dump.MapRtxSsrcConsumerId,
-				func(item *FbsCommon.Uint32StringT) KeyValue[uint32, string] {
+				func(item *FbsRTC.TransportSsrcConsumerEntryT) KeyValue[uint32, string] {
 					return KeyValue[uint32, string]{
-						Key:   item.Key,
-						Value: item.Value,
+						Key:   item.Ssrc,
+						Value: item.ConsumerId,
 					}
 				}),
-			DataProducerIds: dump.DataProducerIds,
-			DataConsumerIds: dump.DataConsumerIds,
-			RecvRtpHeaderExtensions: ifElse(dump.RecvRtpHeaderExtensions != nil, func() *RecvRtpHeaderExtensions {
-				return &RecvRtpHeaderExtensions{
-					Mid:               dump.RecvRtpHeaderExtensions.Mid,
-					Rid:               dump.RecvRtpHeaderExtensions.Rid,
-					Rrid:              dump.RecvRtpHeaderExtensions.Rrid,
-					AbsSendTime:       dump.RecvRtpHeaderExtensions.AbsSendTime,
-					TransportWideCC01: dump.RecvRtpHeaderExtensions.TransportWideCc01,
-				}
-			}),
+			DataProducerIds:         dump.DataProducerIds,
+			DataConsumerIds:         dump.DataConsumerIds,
+			RecvRtpExtensionMapping: (*RtpExtensionMapping)(dump.RecvRtpExtensionMapping),
 			RtpListener: &RtpListenerDump{
 				SsrcTable: collect(dump.RtpListener.SsrcTable,
-					func(item *FbsCommon.Uint32StringT) KeyValue[uint32, string] {
+					func(item *FbsRTC.RtpListenerSsrcEntryT) KeyValue[uint32, string] {
 						return KeyValue[uint32, string]{
-							Key:   item.Key,
-							Value: item.Value,
+							Key:   item.Ssrc,
+							Value: item.ProducerId,
 						}
 					}),
 				MidTable: collect(dump.RtpListener.MidTable,
-					func(item *FbsCommon.StringStringT) KeyValue[string, string] {
+					func(item *FbsRTC.RtpListenerMidEntryT) KeyValue[string, string] {
 						return KeyValue[string, string]{
-							Key:   item.Key,
-							Value: item.Value,
+							Key:   item.Mid,
+							Value: item.ProducerId,
 						}
 					}),
 				RidTable: collect(dump.RtpListener.RidTable,
-					func(item *FbsCommon.StringStringT) KeyValue[string, string] {
+					func(item *FbsRTC.RtpListenerRidEntryT) KeyValue[string, string] {
 						return KeyValue[string, string]{
-							Key:   item.Key,
-							Value: item.Value,
+							Key:   item.Rid,
+							Value: item.ProducerId,
 						}
 					}),
 			},
@@ -307,16 +295,16 @@ func (t *Transport) DumpContext(ctx context.Context) (*TransportDump, error) {
 			SctpListener: ifElse(dump.SctpListener != nil, func() *SctpListener {
 				return &SctpListener{
 					StreamIdTable: collect(dump.SctpListener.StreamIdTable,
-						func(item *FbsCommon.Uint16StringT) KeyValue[uint16, string] {
+						func(item *FbsRTC.SctpListenerStreamIdEntryT) KeyValue[uint16, string] {
 							return KeyValue[uint16, string]{
-								Key:   item.Key,
-								Value: item.Value,
+								Key:   item.StreamId,
+								Value: item.DataProducerId,
 							}
 						}),
 				}
 			}),
 			TraceEventTypes: collect(dump.TraceEventTypes,
-				func(item FbsTransport.TraceEventType) TransportTraceEventType {
+				func(item FbsTransportTypes.TraceEventType) TransportTraceEventType {
 					return TransportTraceEventType(strings.ToLower(item.String()))
 				}),
 		}
@@ -324,7 +312,7 @@ func (t *Transport) DumpContext(ctx context.Context) (*TransportDump, error) {
 
 	switch t.Type() {
 	case TransportWebRTC:
-		resp := msg.(*FbsWebRtcTransport.DumpResponseT)
+		resp := msg.(*FbsRTC.WebRtcTransportDumpT)
 		dump := &TransportDump{
 			BaseTransportDump: parseBaseTransportDump(resp.Base),
 			WebRtcTransportDump: &WebRtcTransportDump{
@@ -334,7 +322,7 @@ func (t *Transport) DumpContext(ctx context.Context) (*TransportDump, error) {
 					Password:         resp.IceParameters.Password,
 				},
 				IceCandidates: collect(resp.IceCandidates,
-					func(item *FbsWebRtcTransport.IceCandidateT) IceCandidate {
+					func(item *FbsICE.IceCandidateT) IceCandidate {
 						return IceCandidate{
 							Foundation: item.Foundation,
 							Priority:   item.Priority,
@@ -352,7 +340,7 @@ func (t *Transport) DumpContext(ctx context.Context) (*TransportDump, error) {
 				DtlsParameters: DtlsParameters{
 					Role: DtlsRole(strings.ToLower(resp.DtlsParameters.Role.String())),
 					Fingerprints: collect(resp.DtlsParameters.Fingerprints,
-						func(item *FbsWebRtcTransport.FingerprintT) DtlsFingerprint {
+						func(item *FbsDTLSTypes.DtlsFingerprintT) DtlsFingerprint {
 							return DtlsFingerprint{
 								Algorithm: strings.ToLower(item.Algorithm.String()),
 								Value:     item.Value,
@@ -367,7 +355,7 @@ func (t *Transport) DumpContext(ctx context.Context) (*TransportDump, error) {
 		return dump, nil
 
 	case TransportPlain:
-		resp := msg.(*FbsPlainTransport.DumpResponseT)
+		resp := msg.(*FbsRTC.PlainTransportDumpT)
 		dump := &TransportDump{
 			BaseTransportDump: parseBaseTransportDump(resp.Base),
 			PlainTransportDump: &PlainTransportDump{
@@ -382,7 +370,7 @@ func (t *Transport) DumpContext(ctx context.Context) (*TransportDump, error) {
 		return dump, nil
 
 	case TransportPipe:
-		resp := msg.(*FbsPipeTransport.DumpResponseT)
+		resp := msg.(*FbsRTC.PipeTransportDumpT)
 		dump := &TransportDump{
 			BaseTransportDump: parseBaseTransportDump(resp.Base),
 			PipeTransportDump: &PipeTransportDump{
@@ -395,7 +383,7 @@ func (t *Transport) DumpContext(ctx context.Context) (*TransportDump, error) {
 		return dump, nil
 
 	case TransportDirect:
-		resp := msg.(*FbsDirectTransport.DumpResponseT)
+		resp := msg.(*FbsRTC.DirectTransportDumpT)
 		dump := &TransportDump{
 			BaseTransportDump: parseBaseTransportDump(resp.Base),
 		}
@@ -408,96 +396,24 @@ func (t *Transport) DumpContext(ctx context.Context) (*TransportDump, error) {
 }
 
 // GetStats returns the Transport stats.
-func (t *Transport) GetStats() (*TransportStat, error) {
+func (t *Transport) GetStats() ([]Stats, error) {
 	return t.GetStatsContext(context.Background())
 }
 
-func (t *Transport) GetStatsContext(ctx context.Context) (*TransportStat, error) {
+func (t *Transport) GetStatsContext(ctx context.Context) ([]Stats, error) {
 	t.logger.DebugContext(ctx, "GetStats()")
 
-	msg, err := t.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodTRANSPORT_GET_STATS,
+	msg, err := t.channel.Request(ctx, &FbsChannel.ChannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyTransportGetStats,
+			Value: &FbsRTC.TransportGetStatsRequestT{},
+		},
 		HandlerId: t.Id(),
 	})
 	if err != nil {
 		return nil, err
 	}
-
-	parseBaseTransportStat := func(stats *FbsTransport.StatsT) BaseTransportStat {
-		return BaseTransportStat{
-			Type:        string(t.Type()) + "-transport",
-			TransportId: stats.TransportId,
-			Timestamp:   stats.Timestamp,
-			SctpState: ifElse(stats.SctpState != nil, func() SctpState {
-				return SctpState(strings.ToLower(stats.SctpState.String()))
-			}),
-			BytesReceived:            stats.BytesReceived,
-			RecvBitrate:              stats.RecvBitrate,
-			BytesSent:                stats.BytesSent,
-			SendBitrate:              stats.SendBitrate,
-			RtpBytesReceived:         stats.RtpBytesReceived,
-			RtpRecvBitrate:           stats.RtpRecvBitrate,
-			RtpBytesSent:             stats.RtpBytesSent,
-			RtpSendBitrate:           stats.RtpSendBitrate,
-			RtxBytesReceived:         stats.RtxBytesReceived,
-			RtxRecvBitrate:           stats.RtxRecvBitrate,
-			RtxBytesSent:             stats.RtxBytesSent,
-			RtxSendBitrate:           stats.RtxSendBitrate,
-			ProbationBytesSent:       stats.ProbationBytesSent,
-			ProbationSendBitrate:     stats.ProbationSendBitrate,
-			AvailableOutgoingBitrate: stats.AvailableOutgoingBitrate,
-			AvailableIncomingBitrate: stats.AvailableIncomingBitrate,
-			MaxIncomingBitrate:       stats.MaxIncomingBitrate,
-			MaxOutgoingBitrate:       stats.MaxOutgoingBitrate,
-			MinOutgoingBitrate:       stats.MinOutgoingBitrate,
-			RoundTripTime:            stats.RoundTripTime,
-		}
-	}
-
-	switch t.Type() {
-	case TransportWebRTC:
-		resp := msg.(*FbsWebRtcTransport.GetStatsResponseT)
-
-		return &TransportStat{
-			BaseTransportStat: parseBaseTransportStat(resp.Base),
-			WebRtcTransportStat: &WebRtcTransportStat{
-				IceRole:          strings.ToLower(resp.IceRole.String()),
-				IceState:         IceState(strings.ToLower(resp.IceState.String())),
-				DtlsState:        DtlsState(strings.ToLower(resp.DtlsState.String())),
-				IceSelectedTuple: parseTransportTuple(resp.IceSelectedTuple),
-			},
-		}, nil
-
-	case TransportPlain:
-		resp := msg.(*FbsPlainTransport.GetStatsResponseT)
-		return &TransportStat{
-			BaseTransportStat: parseBaseTransportStat(resp.Base),
-			PlainTransportStat: &PlainTransportStat{
-				RtcpMux:   resp.RtcpMux,
-				Comedia:   resp.Comedia,
-				Tuple:     *parseTransportTuple(resp.Tuple),
-				RtcpTuple: parseTransportTuple(resp.RtcpTuple),
-			},
-		}, nil
-
-	case TransportPipe:
-		resp := msg.(*FbsPipeTransport.GetStatsResponseT)
-		return &TransportStat{
-			BaseTransportStat: parseBaseTransportStat(resp.Base),
-			PipeTransportStat: &PipeTransportStat{
-				Tuple: *parseTransportTuple(resp.Tuple),
-			},
-		}, nil
-
-	case TransportDirect:
-		resp := msg.(*FbsDirectTransport.GetStatsResponseT)
-		return &TransportStat{
-			BaseTransportStat: parseBaseTransportStat(resp.Base),
-		}, nil
-
-	default:
-		return nil, fmt.Errorf("unknown transport type: %s", t.Type())
-	}
+	return parseStats(msg.(*FbsRTC.StatsCollectorGetStatsResponseT)), nil
 }
 
 // Connect provide the Transport remote parameters.
@@ -514,16 +430,15 @@ func (t *Transport) ConnectContext(ctx context.Context, connectOpts *TransportCo
 	}
 	switch t.Type() {
 	case TransportWebRTC:
-		role := FbsWebRtcTransport.EnumValuesDtlsRole[strings.ToUpper(string(connectOpts.DtlsParameters.Role))]
+		role := FbsDTLSTypes.EnumValuesDtlsRole[strings.ToUpper(string(connectOpts.DtlsParameters.Role))]
 		fingerprints := collect(connectOpts.DtlsParameters.Fingerprints, convertDtlsFingerprint)
 
-		resp, err := t.channel.Request(ctx, &FbsRequest.RequestT{
-			Method:    FbsRequest.MethodWEBRTCTRANSPORT_CONNECT,
+		resp, err := t.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 			HandlerId: t.Id(),
-			Body: &FbsRequest.BodyT{
-				Type: FbsRequest.BodyWebRtcTransport_ConnectRequest,
-				Value: &FbsWebRtcTransport.ConnectRequestT{
-					DtlsParameters: &FbsWebRtcTransport.DtlsParametersT{
+			Body: &FbsChannel.ChannelRequestBodyT{
+				Type: FbsChannel.ChannelRequestBodyWebRtcTransportConnect,
+				Value: &FbsRTC.WebRtcTransportConnectRequestT{
+					DtlsParameters: &FbsDTLSTypes.DtlsParametersT{
 						Role:         role,
 						Fingerprints: fingerprints,
 					},
@@ -533,19 +448,18 @@ func (t *Transport) ConnectContext(ctx context.Context, connectOpts *TransportCo
 		if err != nil {
 			return err
 		}
-		result := resp.(*FbsWebRtcTransport.ConnectResponseT)
+		result := resp.(*FbsRTC.WebRtcTransportConnectResponseT)
 		// Update data.
 		t.mu.Lock()
 		t.data.webRtcTransportData.DtlsParameters.Role = DtlsRole(strings.ToLower(result.DtlsLocalRole.String()))
 		t.mu.Unlock()
 
 	case TransportPlain:
-		resp, err := t.channel.Request(ctx, &FbsRequest.RequestT{
-			Method:    FbsRequest.MethodPLAINTRANSPORT_CONNECT,
+		resp, err := t.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 			HandlerId: t.Id(),
-			Body: &FbsRequest.BodyT{
-				Type: FbsRequest.BodyPlainTransport_ConnectRequest,
-				Value: &FbsPlainTransport.ConnectRequestT{
+			Body: &FbsChannel.ChannelRequestBodyT{
+				Type: FbsChannel.ChannelRequestBodyPlainTransportConnect,
+				Value: &FbsRTC.PlainTransportConnectRequestT{
 					Ip:             connectOpts.Ip,
 					Port:           connectOpts.Port,
 					RtcpPort:       connectOpts.RtcpPort,
@@ -556,7 +470,7 @@ func (t *Transport) ConnectContext(ctx context.Context, connectOpts *TransportCo
 		if err != nil {
 			return err
 		}
-		result := resp.(*FbsPlainTransport.ConnectResponseT)
+		result := resp.(*FbsRTC.PlainTransportConnectResponseT)
 		// Update data.
 		t.mu.Lock()
 		data := t.data.plainTransportData
@@ -568,12 +482,11 @@ func (t *Transport) ConnectContext(ctx context.Context, connectOpts *TransportCo
 		t.mu.Unlock()
 
 	case TransportPipe:
-		resp, err := t.channel.Request(ctx, &FbsRequest.RequestT{
-			Method:    FbsRequest.MethodPIPETRANSPORT_CONNECT,
+		resp, err := t.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 			HandlerId: t.Id(),
-			Body: &FbsRequest.BodyT{
-				Type: FbsRequest.BodyPipeTransport_ConnectRequest,
-				Value: &FbsPipeTransport.ConnectRequestT{
+			Body: &FbsChannel.ChannelRequestBodyT{
+				Type: FbsChannel.ChannelRequestBodyPipeTransportConnect,
+				Value: &FbsRTC.PipeTransportConnectRequestT{
 					Ip:             connectOpts.Ip,
 					Port:           connectOpts.Port,
 					SrtpParameters: srtpParameters,
@@ -583,7 +496,7 @@ func (t *Transport) ConnectContext(ctx context.Context, connectOpts *TransportCo
 		if err != nil {
 			return err
 		}
-		result := resp.(*FbsPipeTransport.ConnectResponseT)
+		result := resp.(*FbsRTC.PipeTransportConnectResponseT)
 		// Update data.
 		t.mu.Lock()
 		t.data.pipeTransportData.Tuple = *parseTransportTuple(result.Tuple)
@@ -604,18 +517,21 @@ func (t *Transport) RestartIceContext(ctx context.Context) (*IceParameters, erro
 	}
 	t.logger.DebugContext(ctx, "RestartIce()")
 
-	msg, err := t.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodTRANSPORT_RESTART_ICE,
+	msg, err := t.channel.Request(ctx, &FbsChannel.ChannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyWebRtcTransportRestartIce,
+			Value: &FbsRTC.WebRtcTransportRestartIceRequestT{},
+		},
 		HandlerId: t.Id(),
 	})
 	if err != nil {
 		return nil, err
 	}
-	result := msg.(*FbsTransport.RestartIceResponseT)
+	result := msg.(*FbsRTC.WebRtcTransportRestartIceResponseT)
 	iceParameters := IceParameters{
-		UsernameFragment: result.UsernameFragment,
-		Password:         result.Password,
-		IceLite:          result.IceLite,
+		UsernameFragment: result.IceParameters.UsernameFragment,
+		Password:         result.IceParameters.Password,
+		IceLite:          result.IceParameters.IceLite,
 	}
 
 	// Update data.
@@ -637,12 +553,11 @@ func (t *Transport) SetMaxIncomingBitrateContext(ctx context.Context, bitrate ui
 	}
 	t.logger.DebugContext(ctx, "SetMaxIncomingBitrate()")
 
-	_, err := t.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodTRANSPORT_SET_MAX_INCOMING_BITRATE,
+	_, err := t.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: t.Id(),
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyTransport_SetMaxIncomingBitrateRequest,
-			Value: &FbsTransport.SetMaxIncomingBitrateRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyTransportSetMaxIncomingBitrate,
+			Value: &FbsRTC.TransportSetMaxIncomingBitrateRequestT{
 				MaxIncomingBitrate: bitrate,
 			},
 		},
@@ -661,12 +576,11 @@ func (t *Transport) SetMaxOutgoingBitrateContext(ctx context.Context, bitrate ui
 	}
 	t.logger.DebugContext(ctx, "SetMaxOutgoingBitrate()")
 
-	_, err := t.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodTRANSPORT_SET_MAX_OUTGOING_BITRATE,
+	_, err := t.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: t.Id(),
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyTransport_SetMaxOutgoingBitrateRequest,
-			Value: &FbsTransport.SetMaxOutgoingBitrateRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyTransportSetMaxOutgoingBitrate,
+			Value: &FbsRTC.TransportSetMaxOutgoingBitrateRequestT{
 				MaxOutgoingBitrate: bitrate,
 			},
 		},
@@ -685,12 +599,11 @@ func (t *Transport) SetMinOutgoingBitrateContext(ctx context.Context, bitrate ui
 	}
 	t.logger.DebugContext(ctx, "SetMinOutgoingBitrate()")
 
-	_, err := t.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodTRANSPORT_SET_MIN_OUTGOING_BITRATE,
+	_, err := t.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: t.Id(),
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyTransport_SetMinOutgoingBitrateRequest,
-			Value: &FbsTransport.SetMinOutgoingBitrateRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyTransportSetMinOutgoingBitrate,
+			Value: &FbsRTC.TransportSetMinOutgoingBitrateRequestT{
 				MinOutgoingBitrate: bitrate,
 			},
 		},
@@ -709,12 +622,11 @@ func (t *Transport) SendRtcpContext(ctx context.Context, data []byte) error {
 	}
 	t.logger.DebugContext(ctx, "SendRtcp()")
 
-	return t.channel.Notify(ctx, &FbsNotification.NotificationT{
-		Event:     FbsNotification.EventTRANSPORT_SEND_RTCP,
+	return t.channel.Notify(ctx, &FbsChannel.ChannelNotificationT{
 		HandlerId: t.Id(),
-		Body: &FbsNotification.BodyT{
-			Type: FbsNotification.BodyTransport_SendRtcpNotification,
-			Value: &FbsTransport.SendRtcpNotificationT{
+		Body: &FbsChannel.ChannelNotificationBodyT{
+			Type: FbsChannel.ChannelNotificationBodyTransportSendRtcp,
+			Value: &FbsRTC.TransportSendRtcpNotificationT{
 				Data: data,
 			},
 		},
@@ -730,18 +642,17 @@ func (t *Transport) EnableTraceEventContext(ctx context.Context, events []Transp
 	t.logger.DebugContext(ctx, "EnableTraceEvent()")
 
 	events = filter(events, func(typ TransportTraceEventType) bool {
-		_, ok := FbsTransport.EnumValuesTraceEventType[strings.ToUpper(string(typ))]
+		_, ok := FbsTransportTypes.EnumValuesTraceEventType[strings.ToUpper(string(typ))]
 		return ok
 	})
 
-	_, err := t.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodTRANSPORT_ENABLE_TRACE_EVENT,
+	_, err := t.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: t.Id(),
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyTransport_EnableTraceEventRequest,
-			Value: &FbsTransport.EnableTraceEventRequestT{
-				Events: collect(events, func(item TransportTraceEventType) FbsTransport.TraceEventType {
-					return FbsTransport.EnumValuesTraceEventType[strings.ToUpper(string(item))]
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyTransportEnableTraceEvent,
+			Value: &FbsRTC.TransportEnableTraceEventRequestT{
+				Events: collect(events, func(item TransportTraceEventType) FbsTransportTypes.TraceEventType {
+					return FbsTransportTypes.EnumValuesTraceEventType[strings.ToUpper(string(item))]
 				}),
 			},
 		},
@@ -823,26 +734,25 @@ func (t *Transport) ProduceContext(ctx context.Context, options *ProducerOptions
 		rtpMapping,
 	)
 
-	msg, err := t.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodTRANSPORT_PRODUCE,
+	msg, err := t.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: t.Id(),
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyTransport_ProduceRequest,
-			Value: &FbsTransport.ProduceRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyTransportProduce,
+			Value: &FbsRTC.TransportProduceRequestT{
 				ProducerId:    id,
-				Kind:          FbsRtpParameters.EnumValuesMediaKind[strings.ToUpper(string(kind))],
+				Kind:          FbsRTPTypes.EnumValuesMediaKind[strings.ToUpper(string(kind))],
 				RtpParameters: convertRtpParameters(rtpParameters),
-				RtpMapping: &FbsRtpParameters.RtpMappingT{
+				RtpMapping: &FbsRTC.ProducerRtpMappingT{
 					Codecs: collect(rtpMapping.Codecs,
-						func(item *RtpMappingCodec) *FbsRtpParameters.CodecMappingT {
-							return &FbsRtpParameters.CodecMappingT{
+						func(item *RtpMappingCodec) *FbsRTC.ProducerRtpCodecMappingT {
+							return &FbsRTC.ProducerRtpCodecMappingT{
 								PayloadType:       item.PayloadType,
 								MappedPayloadType: item.MappedPayloadType,
 							}
 						}),
 					Encodings: collect(rtpMapping.Encodings,
-						func(item *RtpMappingEncoding) *FbsRtpParameters.EncodingMappingT {
-							return &FbsRtpParameters.EncodingMappingT{
+						func(item *RtpMappingEncoding) *FbsRTC.ProducerRtpEncodingMappingT {
+							return &FbsRTC.ProducerRtpEncodingMappingT{
 								Rid:        item.Rid,
 								Ssrc:       item.Ssrc,
 								MappedSsrc: item.MappedSsrc,
@@ -864,7 +774,7 @@ func (t *Transport) ProduceContext(ctx context.Context, options *ProducerOptions
 		t.mu.Unlock()
 		return nil, ErrTransportClosed
 	}
-	result := msg.(*FbsTransport.ProduceResponseT)
+	result := msg.(*FbsRTC.TransportProduceResponseT)
 
 	producer := newProducer(t.channel, t.logger, &producerData{
 		TransportId:             t.Id(),
@@ -920,12 +830,13 @@ func (t *Transport) ConsumeContext(ctx context.Context, options *ConsumerOptions
 			enableRtx = unref(options.EnableRtx, true)
 			err       error
 		)
+		enableMid := !options.Pipe || options.Mid != ""
 		rtpParameters, err = getConsumerRtpParameters(
-			producer.ConsumableRtpParameters(), options.RtpCapabilities, options.Pipe, enableRtx, t.data.EnableBwe)
+			producer.ConsumableRtpParameters(), options.RtpCapabilities, options.Pipe, enableMid, enableRtx, t.data.EnableBwe)
 		if err != nil {
 			return nil, err
 		}
-		if !options.Pipe {
+		if enableMid {
 			if len(options.Mid) > 0 {
 				rtpParameters.Mid = options.Mid
 			} else {
@@ -937,21 +848,20 @@ func (t *Transport) ConsumeContext(ctx context.Context, options *ConsumerOptions
 	consumerId := UUID(ConsumerIDPrefix)
 	typ := orElse(options.Pipe || t.Type() == TransportPipe, ConsumerPipe, ConsumerType(producer.Type()))
 
-	msg, err := t.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodTRANSPORT_CONSUME,
+	msg, err := t.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: t.Id(),
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyTransport_ConsumeRequest,
-			Value: &FbsTransport.ConsumeRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyTransportConsume,
+			Value: &FbsRTC.TransportConsumeRequestT{
 				ConsumerId:             consumerId,
 				ProducerId:             producer.Id(),
-				Kind:                   FbsRtpParameters.EnumValuesMediaKind[strings.ToUpper(string(producer.Kind()))],
-				Type:                   FbsRtpParameters.EnumValuesType[strings.ToUpper(string(typ))],
+				Kind:                   FbsRTPTypes.EnumValuesMediaKind[strings.ToUpper(string(producer.Kind()))],
+				Type:                   FbsRTPTypes.EnumValuesRtpParametersType[strings.ToUpper(string(typ))],
 				Paused:                 options.Paused,
 				RtpParameters:          convertRtpParameters(rtpParameters),
 				ConsumableRtpEncodings: collect(producer.ConsumableRtpParameters().Encodings, convertRtpEncodingParameters),
-				PreferredLayers: ifElse(options.PreferredLayers != nil, func() *FbsConsumer.ConsumerLayersT {
-					return &FbsConsumer.ConsumerLayersT{
+				PreferredLayers: ifElse(options.PreferredLayers != nil, func() *FbsRTC.ConsumerLayersT {
+					return &FbsRTC.ConsumerLayersT{
 						SpatialLayer:  options.PreferredLayers.SpatialLayer,
 						TemporalLayer: options.PreferredLayers.TemporalLayer,
 					}
@@ -963,7 +873,7 @@ func (t *Transport) ConsumeContext(ctx context.Context, options *ConsumerOptions
 	if err != nil {
 		return nil, err
 	}
-	result := msg.(*FbsTransport.ConsumeResponseT)
+	result := msg.(*FbsRTC.TransportConsumeResponseT)
 	var score ConsumerScore
 	if t.Type() == TransportPipe {
 		score = ConsumerScore{
@@ -1072,16 +982,15 @@ func (t *Transport) ProduceDataContext(ctx context.Context, options *DataProduce
 		Paused:               options.Paused,
 		AppData:              orElse(options.AppData != nil, options.AppData, H{}),
 	}
-	_, err := t.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodTRANSPORT_PRODUCE_DATA,
+	_, err := t.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: t.Id(),
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyTransport_ProduceDataRequest,
-			Value: &FbsTransport.ProduceDataRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyTransportProduceData,
+			Value: &FbsRTC.TransportProduceDataRequestT{
 				DataProducerId: data.DataProducerId,
-				Type:           FbsDataProducer.EnumValuesType[strings.ToUpper(string(data.Type))],
-				SctpStreamParameters: ifElse(sctpStreamParameters != nil, func() *FbsSctpParameters.SctpStreamParametersT {
-					return &FbsSctpParameters.SctpStreamParametersT{
+				Type:           FbsDataProducerTypes.EnumValuesType[strings.ToUpper(string(data.Type))],
+				SctpStreamParameters: ifElse(sctpStreamParameters != nil, func() *FbsSCTPTypes.SctpStreamParametersT {
+					return &FbsSCTPTypes.SctpStreamParametersT{
 						StreamId:          sctpStreamParameters.StreamId,
 						Ordered:           sctpStreamParameters.Ordered,
 						MaxPacketLifeTime: sctpStreamParameters.MaxPacketLifeTime,
@@ -1180,17 +1089,16 @@ func (t *Transport) ConsumeDataContext(ctx context.Context, options *DataConsume
 
 	dataConsumerId := UUID(DataConsumerIDPrefix)
 
-	_, err := t.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodTRANSPORT_CONSUME_DATA,
+	_, err := t.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: t.Id(),
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyTransport_ConsumeDataRequest,
-			Value: &FbsTransport.ConsumeDataRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyTransportConsumeData,
+			Value: &FbsRTC.TransportConsumeDataRequestT{
 				DataConsumerId: dataConsumerId,
 				DataProducerId: dataProducer.Id(),
-				Type:           FbsDataConsumer.EnumValuesType[strings.ToUpper(string(typ))],
-				SctpStreamParameters: ifElse(sctpStreamParameters != nil, func() *FbsSctpParameters.SctpStreamParametersT {
-					return &FbsSctpParameters.SctpStreamParametersT{
+				Type:           FbsDataConsumerTypes.EnumValuesType[strings.ToUpper(string(typ))],
+				SctpStreamParameters: ifElse(sctpStreamParameters != nil, func() *FbsSCTPTypes.SctpStreamParametersT {
+					return &FbsSCTPTypes.SctpStreamParametersT{
 						StreamId:          sctpStreamParameters.StreamId,
 						Ordered:           sctpStreamParameters.Ordered,
 						MaxPacketLifeTime: sctpStreamParameters.MaxPacketLifeTime,
@@ -1352,10 +1260,10 @@ func (t *Transport) OnRouterClosed(listener func(ctx context.Context)) (removeLi
 }
 
 func (t *Transport) handleWorkerNotifications() {
-	t.sub = t.channel.Subscribe(t.Id(), func(ctx context.Context, notification *FbsNotification.NotificationT) {
-		switch event, body := notification.Event, notification.Body; event {
-		case FbsNotification.EventPLAINTRANSPORT_TUPLE:
-			notification := body.Value.(*FbsPlainTransport.TupleNotificationT)
+	t.sub = t.channel.Subscribe(t.Id(), func(ctx context.Context, notification *FbsChannel.ChannelNotificationT) {
+		switch event, body := notification.Body.Type, notification.Body; event {
+		case FbsChannel.ChannelNotificationBodyPlainTransportTuple:
+			notification := body.Value.(*FbsRTC.PlainTransportTupleNotificationT)
 			tuple := *parseTransportTuple(notification.Tuple)
 
 			t.mu.Lock()
@@ -1367,8 +1275,8 @@ func (t *Transport) handleWorkerNotifications() {
 				listener(tuple)
 			}
 
-		case FbsNotification.EventPLAINTRANSPORT_RTCP_TUPLE:
-			notification := body.Value.(*FbsPlainTransport.RtcpTupleNotificationT)
+		case FbsChannel.ChannelNotificationBodyPlainTransportRtcpTuple:
+			notification := body.Value.(*FbsRTC.PlainTransportRtcpTupleNotificationT)
 			rtcpTuple := *parseTransportTuple(notification.Tuple)
 
 			t.mu.Lock()
@@ -1380,8 +1288,8 @@ func (t *Transport) handleWorkerNotifications() {
 				listener(rtcpTuple)
 			}
 
-		case FbsNotification.EventTRANSPORT_SCTP_STATE_CHANGE:
-			notification := body.Value.(*FbsTransport.SctpStateChangeNotificationT)
+		case FbsChannel.ChannelNotificationBodyTransportSctpStateChange:
+			notification := body.Value.(*FbsRTC.TransportSctpStateChangeNotificationT)
 			state := SctpState(strings.ToLower(notification.SctpState.String()))
 
 			t.mu.Lock()
@@ -1393,8 +1301,8 @@ func (t *Transport) handleWorkerNotifications() {
 				listener(state)
 			}
 
-		case FbsNotification.EventTRANSPORT_SCTP_NEGOTIATED_CAPABILITIES:
-			notification := body.Value.(*FbsTransport.SctpNegotiatedCapabilitiesNotificationT)
+		case FbsChannel.ChannelNotificationBodyTransportSctpNegotiatedCapabilities:
+			notification := body.Value.(*FbsRTC.TransportSctpNegotiatedCapabilitiesNotificationT)
 			capabilities := parseSctpNegotiatedCapabilities(notification.NegotiatedCapabilities)
 
 			t.mu.Lock()
@@ -1408,8 +1316,8 @@ func (t *Transport) handleWorkerNotifications() {
 				}
 			}
 
-		case FbsNotification.EventWEBRTCTRANSPORT_ICE_STATE_CHANGE:
-			notification := body.Value.(*FbsWebRtcTransport.IceStateChangeNotificationT)
+		case FbsChannel.ChannelNotificationBodyWebRtcTransportIceStateChange:
+			notification := body.Value.(*FbsRTC.WebRtcTransportIceStateChangeNotificationT)
 			state := IceState(strings.ToLower(notification.IceState.String()))
 
 			t.mu.Lock()
@@ -1421,8 +1329,8 @@ func (t *Transport) handleWorkerNotifications() {
 				listener(state)
 			}
 
-		case FbsNotification.EventWEBRTCTRANSPORT_ICE_SELECTED_TUPLE_CHANGE:
-			notification := body.Value.(*FbsWebRtcTransport.IceSelectedTupleChangeNotificationT)
+		case FbsChannel.ChannelNotificationBodyWebRtcTransportIceSelectedTupleChange:
+			notification := body.Value.(*FbsRTC.WebRtcTransportIceSelectedTupleChangeNotificationT)
 			tuple := *parseTransportTuple(notification.Tuple)
 
 			t.mu.Lock()
@@ -1434,8 +1342,8 @@ func (t *Transport) handleWorkerNotifications() {
 				listener(tuple)
 			}
 
-		case FbsNotification.EventWEBRTCTRANSPORT_DTLS_STATE_CHANGE:
-			notification := body.Value.(*FbsWebRtcTransport.DtlsStateChangeNotificationT)
+		case FbsChannel.ChannelNotificationBodyWebRtcTransportDtlsStateChange:
+			notification := body.Value.(*FbsRTC.WebRtcTransportDtlsStateChangeNotificationT)
 			state := DtlsState(strings.ToLower(notification.DtlsState.String()))
 
 			t.mu.Lock()
@@ -1447,8 +1355,8 @@ func (t *Transport) handleWorkerNotifications() {
 				listener(state)
 			}
 
-		case FbsNotification.EventDIRECTTRANSPORT_RTCP:
-			notification := body.Value.(*FbsDirectTransport.RtcpNotificationT)
+		case FbsChannel.ChannelNotificationBodyDirectTransportRtcp:
+			notification := body.Value.(*FbsRTC.DirectTransportRtcpNotificationT)
 			rtcpPacket := notification.Data
 
 			t.mu.RLock()
@@ -1459,24 +1367,24 @@ func (t *Transport) handleWorkerNotifications() {
 				listener(rtcpPacket)
 			}
 
-		case FbsNotification.EventTRANSPORT_TRACE:
-			notification := body.Value.(*FbsTransport.TraceNotificationT)
+		case FbsChannel.ChannelNotificationBodyTransportTrace:
+			notification := body.Value.(*FbsRTC.TransportTraceNotificationT)
 			trace := &TransportTraceEventData{
 				Type:      TransportTraceEventType(strings.ToLower(notification.Type.String())),
 				Timestamp: notification.Timestamp,
-				Direction: orElse(notification.Direction == FbsCommon.TraceDirectionDIRECTION_IN, "in", "out"),
+				Direction: orElse(notification.Direction == FbsTransportTypes.TraceDirectionDIRECTION_IN, "in", "out"),
 			}
 			switch notification.Info.Type {
-			case FbsTransport.TraceInfoBweTraceInfo:
-				info := notification.Info.Value.(*FbsTransport.BweTraceInfoT)
+			case FbsRTC.TransportTraceInfoTransportBweTraceInfo:
+				info := notification.Info.Value.(*FbsRTC.TransportBweTraceInfoT)
 				trace.Info = H{
 					"desiredBitrate":   info.DesiredBitrate,
 					"minBitrate":       info.MinBitrate,
 					"maxBitrate":       info.MaxBitrate,
 					"availableBitrate": info.AvailableBitrate,
 				}
-			case FbsTransport.TraceInfoProbationTraceInfo:
-				info := notification.Info.Value.(*FbsTransport.ProbationTraceInfoT)
+			case FbsRTC.TransportTraceInfoTransportProbationTraceInfo:
+				info := notification.Info.Value.(*FbsRTC.TransportProbationTraceInfoT)
 				trace.Info = parseRtpPacketDump(info.RtpPacket)
 			}
 

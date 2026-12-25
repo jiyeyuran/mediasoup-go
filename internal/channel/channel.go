@@ -12,12 +12,8 @@ import (
 	"time"
 
 	flatbuffers "github.com/google/flatbuffers/go"
-	FbsLog "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Log"
-	FbsMessage "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Message"
-	FbsNotification "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Notification"
-	FbsRequest "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Request"
-	FbsResponse "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Response"
-	FbsTransport "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Transport"
+	FbsChannel "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Channel"
+	FbsRTC "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC"
 )
 
 const (
@@ -27,13 +23,13 @@ const (
 	MaxRequestId     = 4294967295
 )
 
-var needContextMethodEvents = map[FbsRequest.Method]FbsNotification.Event{
-	FbsRequest.MethodTRANSPORT_CLOSE_PRODUCER:     FbsNotification.EventCONSUMER_PRODUCER_CLOSE,
-	FbsRequest.MethodPRODUCER_PAUSE:               FbsNotification.EventCONSUMER_PRODUCER_PAUSE,
-	FbsRequest.MethodPRODUCER_RESUME:              FbsNotification.EventCONSUMER_PRODUCER_RESUME,
-	FbsRequest.MethodTRANSPORT_CLOSE_DATAPRODUCER: FbsNotification.EventDATACONSUMER_DATAPRODUCER_CLOSE,
-	FbsRequest.MethodDATAPRODUCER_PAUSE:           FbsNotification.EventDATACONSUMER_DATAPRODUCER_PAUSE,
-	FbsRequest.MethodDATAPRODUCER_RESUME:          FbsNotification.EventDATACONSUMER_DATAPRODUCER_RESUME,
+var needContextMethodEvents = map[FbsChannel.ChannelRequestBody]FbsChannel.ChannelNotificationBody{
+	FbsChannel.ChannelRequestBodyTransportCloseProducer:     FbsChannel.ChannelNotificationBodyConsumerProducerClose,
+	FbsChannel.ChannelRequestBodyProducerPause:              FbsChannel.ChannelNotificationBodyConsumerProducerPause,
+	FbsChannel.ChannelRequestBodyProducerResume:             FbsChannel.ChannelNotificationBodyConsumerProducerResume,
+	FbsChannel.ChannelRequestBodyTransportCloseDataProducer: FbsChannel.ChannelNotificationBodyDataConsumerDataProducerClose,
+	FbsChannel.ChannelRequestBodyDataProducerPause:          FbsChannel.ChannelNotificationBodyDataConsumerDataProducerPause,
+	FbsChannel.ChannelRequestBodyDataProducerResume:         FbsChannel.ChannelNotificationBodyDataConsumerDataProducerResume,
 }
 
 type listNode struct {
@@ -44,7 +40,7 @@ type listNode struct {
 
 // RequestStats describes one completed request to the worker subprocess.
 type RequestStats struct {
-	Method    FbsRequest.Method
+	Method    FbsChannel.ChannelRequestBody
 	HandlerID string
 	Duration  time.Duration
 	// Pending is how many other requests were still awaiting a response when
@@ -75,11 +71,11 @@ type Channel struct {
 	writeBuf        *bytes.Buffer
 	waitGroup       sync.WaitGroup
 	fbsBuilder      *flatbuffers.Builder
-	message         *FbsMessage.MessageT
+	message         *FbsChannel.ChannelSocketMessageT
 	timerPool       *sync.Pool
 	ssid            int64
 	subs            map[string][]*Subscription
-	responsesCh     map[uint32]chan *FbsResponse.ResponseT
+	responsesCh     map[uint32]chan *FbsChannel.ChannelRequestResponseT
 	logger          *slog.Logger
 	workerLogger    *slog.Logger
 	timeout         time.Duration
@@ -95,12 +91,12 @@ func NewChannel(w io.WriteCloser, r io.ReadCloser, logger, workerLogger *slog.Lo
 		reader:     bufio.NewReader(r),
 		writeBuf:   new(bytes.Buffer),
 		fbsBuilder: flatbuffers.NewBuilder(1024),
-		message: &FbsMessage.MessageT{
-			Data: &FbsMessage.BodyT{},
+		message: &FbsChannel.ChannelSocketMessageT{
+			Data: &FbsChannel.ChannelSocketMessageBodyT{},
 		},
 		timerPool:    &sync.Pool{New: func() any { return time.NewTimer(RequestTimeout) }},
 		subs:         make(map[string][]*Subscription),
-		responsesCh:  make(map[uint32]chan *FbsResponse.ResponseT),
+		responsesCh:  make(map[uint32]chan *FbsChannel.ChannelRequestResponseT),
 		timeout:      RequestTimeout,
 		logger:       logger,
 		workerLogger: workerLogger,
@@ -131,7 +127,7 @@ func (c *Channel) Start() {
 	}()
 }
 
-func (c *Channel) Notify(ctx context.Context, notification *FbsNotification.NotificationT) error {
+func (c *Channel) Notify(ctx context.Context, notification *FbsChannel.ChannelNotificationT) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -139,7 +135,7 @@ func (c *Channel) Notify(ctx context.Context, notification *FbsNotification.Noti
 		return ErrChannelClosed
 	}
 
-	c.logger.DebugContext(ctx, "Notify()", "event", notification.Event, "handlerId", notification.HandlerId)
+	c.logger.DebugContext(ctx, "Notify()", "event", notification.Body.Type, "handlerId", notification.HandlerId)
 
 	builder := c.fbsBuilder
 	payload := packNotification(builder, notification)
@@ -158,33 +154,33 @@ func (c *Channel) Notify(ctx context.Context, notification *FbsNotification.Noti
 
 	err := c.write(payload)
 	if err != nil {
-		c.logger.ErrorContext(ctx, "notify failed", "event", notification.Event, "handlerId", notification.HandlerId, "error", err)
+		c.logger.ErrorContext(ctx, "notify failed", "event", notification.Body.Type, "handlerId", notification.HandlerId, "error", err)
 	}
 	return err
 }
 
-func packNotification(builder *flatbuffers.Builder, notification *FbsNotification.NotificationT) []byte {
+func packNotification(builder *flatbuffers.Builder, notification *FbsChannel.ChannelNotificationT) []byte {
 	handlerIdOffset := builder.CreateString(notification.HandlerId)
 	bodyOffset := notification.Body.Pack(builder)
 
-	FbsNotification.NotificationStart(builder)
-	FbsNotification.NotificationAddHandlerId(builder, handlerIdOffset)
-	FbsNotification.NotificationAddEvent(builder, notification.Event)
-	if notification.Body != nil {
-		FbsNotification.NotificationAddBodyType(builder, notification.Body.Type)
-	}
-	FbsNotification.NotificationAddBody(builder, bodyOffset)
-	notificationOffset := FbsNotification.NotificationEnd(builder)
+	FbsChannel.ChannelNotificationStart(builder)
+	FbsChannel.ChannelNotificationAddHandlerId(builder, handlerIdOffset)
 
-	FbsMessage.MessageStart(builder)
-	FbsMessage.MessageAddDataType(builder, FbsMessage.BodyNotification)
-	FbsMessage.MessageAddData(builder, notificationOffset)
-	builder.Finish(FbsMessage.MessageEnd(builder))
+	if notification.Body != nil {
+		FbsChannel.ChannelNotificationAddBodyType(builder, notification.Body.Type)
+	}
+	FbsChannel.ChannelNotificationAddBody(builder, bodyOffset)
+	notificationOffset := FbsChannel.ChannelNotificationEnd(builder)
+
+	FbsChannel.ChannelSocketMessageStart(builder)
+	FbsChannel.ChannelSocketMessageAddDataType(builder, FbsChannel.ChannelSocketMessageBodyChannelNotification)
+	FbsChannel.ChannelSocketMessageAddData(builder, notificationOffset)
+	builder.Finish(FbsChannel.ChannelSocketMessageEnd(builder))
 
 	return builder.FinishedBytes()
 }
 
-func (c *Channel) Request(ctx context.Context, req *FbsRequest.RequestT) (result any, err error) {
+func (c *Channel) Request(ctx context.Context, req *FbsChannel.ChannelRequestT) (result any, err error) {
 	c.mu.Lock()
 
 	if c.closed {
@@ -202,17 +198,12 @@ func (c *Channel) Request(ctx context.Context, req *FbsRequest.RequestT) (result
 	if len(req.HandlerId) == 0 {
 		req.HandlerId = DefaultHandlerID
 	}
-	if req.Body == nil {
-		req.Body = &FbsRequest.BodyT{
-			Type: FbsRequest.BodyNONE,
-		}
-	}
 
 	// Registered before the response channel cleanup below so that it runs after
 	// it, letting Pending count only the other requests still in flight.
 	if observer := c.requestObserver; observer != nil {
 		start := time.Now()
-		method, handlerID := req.Method, req.HandlerId
+		method, handlerID := req.Body.Type, req.HandlerId
 
 		defer func() {
 			observer(RequestStats{
@@ -225,11 +216,11 @@ func (c *Channel) Request(ctx context.Context, req *FbsRequest.RequestT) (result
 		}()
 	}
 
-	c.logger.DebugContext(ctx, "Request()", "requestId", req.Id, "method", req.Method, "handlerId", req.HandlerId)
+	c.logger.DebugContext(ctx, "Request()", "requestId", req.Id, "method", req.Body.Type, "handlerId", req.HandlerId)
 
 	builder := c.fbsBuilder
 	message := c.message
-	message.Data.Type = FbsMessage.BodyRequest
+	message.Data.Type = FbsChannel.ChannelSocketMessageBodyChannelRequest
 	message.Data.Value = req
 	builder.Finish(message.Pack(builder))
 	payload := builder.FinishedBytes()
@@ -242,7 +233,7 @@ func (c *Channel) Request(ctx context.Context, req *FbsRequest.RequestT) (result
 	}
 
 	// Create new literal Inbox and map to a chan msg.
-	mch := make(chan *FbsResponse.ResponseT, 1)
+	mch := make(chan *FbsChannel.ChannelRequestResponseT, 1)
 	c.responsesCh[req.Id] = mch
 	defer func() {
 		c.mu.Lock()
@@ -272,14 +263,14 @@ func (c *Channel) Request(ctx context.Context, req *FbsRequest.RequestT) (result
 		if !ok {
 			return nil, ErrChannelClosed
 		}
-		if m.Accepted {
+		if m.Error == nil {
 			if m.Body == nil {
 				return nil, nil
 			}
 			return m.Body.Value, nil
 		}
-		c.logger.ErrorContext(ctx, "request failed", "id", m.Id, "error", m.Error, "reason", m.Reason)
-		return nil, newRequestError(m.Error, m.Reason)
+		c.logger.ErrorContext(ctx, "request failed", "id", m.Id, "error", m.Error.Type, "reason", m.Error.Reason)
+		return nil, newRequestError(m.Error.Type, m.Error.Reason)
 
 	case <-timer.C:
 		return nil, ErrChannelRequestTimeout
@@ -341,7 +332,7 @@ func (c *Channel) Close(ctx context.Context) {
 	// a concurrent map read and write, which panics rather than merely racing.
 	c.mu.Lock()
 	responsesCh := c.responsesCh
-	c.responsesCh = make(map[uint32]chan *FbsResponse.ResponseT)
+	c.responsesCh = make(map[uint32]chan *FbsChannel.ChannelRequestResponseT)
 	c.mu.Unlock()
 
 	// Closing wakes whoever is waiting on the response that will never come.
@@ -487,21 +478,21 @@ func (c *Channel) readLoop() {
 }
 
 func (c *Channel) processPayload(payload []byte) {
-	message := FbsMessage.GetRootAsMessage(payload, 0).UnPack()
+	message := FbsChannel.GetRootAsChannelSocketMessage(payload, 0).UnPack()
 
 	switch message.Data.Type {
-	case FbsMessage.BodyResponse:
-		c.processResponse(message.Data.Value.(*FbsResponse.ResponseT))
+	case FbsChannel.ChannelSocketMessageBodyChannelRequestResponse:
+		c.processResponse(message.Data.Value.(*FbsChannel.ChannelRequestResponseT))
 
-	case FbsMessage.BodyNotification:
-		c.processNotification(message.Data.Value.(*FbsNotification.NotificationT), 0)
+	case FbsChannel.ChannelSocketMessageBodyChannelNotification:
+		c.processNotification(message.Data.Value.(*FbsChannel.ChannelNotificationT), 0)
 
-	case FbsMessage.BodyLog:
-		c.processLog(message.Data.Value.(*FbsLog.LogT))
+	case FbsChannel.ChannelSocketMessageBodyChannelSocketLog:
+		c.processLog(message.Data.Value.(*FbsChannel.ChannelSocketLogT))
 	}
 }
 
-func (c *Channel) processResponse(response *FbsResponse.ResponseT) {
+func (c *Channel) processResponse(response *FbsChannel.ChannelRequestResponseT) {
 	c.mu.Lock()
 	mch, ok := c.responsesCh[response.Id]
 	c.mu.Unlock()
@@ -509,17 +500,17 @@ func (c *Channel) processResponse(response *FbsResponse.ResponseT) {
 	if ok {
 		mch <- response
 	} else {
-		c.logger.Error("received an unhandled response", "id", response.Id, "accepted", response.Accepted, "error", response.Error)
+		c.logger.Error("received an unhandled response", "id", response.Id, "accepted", response.Error == nil, "error", response.Error)
 	}
 }
 
-func (c *Channel) processNotification(notification *FbsNotification.NotificationT, retried int) {
+func (c *Channel) processNotification(notification *FbsChannel.ChannelNotificationT, retried int) {
 	c.subsMu.RLock()
 	subs, ok := c.subs[notification.HandlerId]
 	c.subsMu.RUnlock()
 	if !ok {
 		if retried >= 10 {
-			c.logger.Error("received an unhandled notification", "subject", notification.HandlerId, "event", notification.Event)
+			c.logger.Error("received an unhandled notification", "subject", notification.HandlerId, "event", notification.Body.Type)
 			return
 		}
 		// It may happen that we receive a response from the worker followed by
@@ -533,7 +524,7 @@ func (c *Channel) processNotification(notification *FbsNotification.Notification
 	}
 
 	for _, sub := range subs {
-		m := &Msg{Context: c.getContext(notification.Event), Data: notification}
+		m := &Msg{Context: c.getContext(notification.Body.Type), Data: notification}
 		sub.once.Do(func() {
 			go c.waitForMsgs(sub)
 		})
@@ -553,7 +544,7 @@ func (c *Channel) processNotification(notification *FbsNotification.Notification
 	}
 }
 
-func (c *Channel) processLog(log *FbsLog.LogT) {
+func (c *Channel) processLog(log *FbsChannel.ChannelSocketLogT) {
 	payload := log.Data
 
 	switch tp := payload[0]; tp {
@@ -571,23 +562,23 @@ func (c *Channel) processLog(log *FbsLog.LogT) {
 	}
 }
 
-func (c *Channel) ProcessNotificationForTesting(notification *FbsNotification.NotificationT) {
+func (c *Channel) ProcessNotificationForTesting(notification *FbsChannel.ChannelNotificationT) {
 	c.processNotification(notification, 0)
 }
 
-func (c *Channel) maySaveContextLocked(ctx context.Context, req *FbsRequest.RequestT) (cleanup func()) {
-	event, ok := needContextMethodEvents[req.Method]
+func (c *Channel) maySaveContextLocked(ctx context.Context, req *FbsChannel.ChannelRequestT) (cleanup func()) {
+	event, ok := needContextMethodEvents[req.Body.Type]
 	if !ok {
 		return func() {}
 	}
 	handlerID := req.HandlerId
 
-	switch req.Method {
-	case FbsRequest.MethodTRANSPORT_CLOSE_PRODUCER:
-		handlerID = req.Body.Value.(*FbsTransport.CloseProducerRequestT).ProducerId
+	switch req.Body.Type {
+	case FbsChannel.ChannelRequestBodyTransportCloseProducer:
+		handlerID = req.Body.Value.(*FbsRTC.TransportCloseProducerRequestT).ProducerId
 
-	case FbsRequest.MethodTRANSPORT_CLOSE_DATAPRODUCER:
-		handlerID = req.Body.Value.(*FbsTransport.CloseDataProducerRequestT).DataProducerId
+	case FbsChannel.ChannelRequestBodyTransportCloseDataProducer:
+		handlerID = req.Body.Value.(*FbsRTC.TransportCloseDataProducerRequestT).DataProducerId
 	}
 
 	node := &listNode{
@@ -616,7 +607,7 @@ func (c *Channel) maySaveContextLocked(ctx context.Context, req *FbsRequest.Requ
 	}
 }
 
-func (c *Channel) getContext(event FbsNotification.Event) context.Context {
+func (c *Channel) getContext(event FbsChannel.ChannelNotificationBody) context.Context {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 

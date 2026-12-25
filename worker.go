@@ -17,15 +17,14 @@ import (
 	"syscall"
 	"time"
 
-	FbsNotification "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Notification"
-	FbsRequest "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Request"
-	FbsTransport "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Transport"
-	FbsWorker "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Worker"
+	FbsWorker "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS"
+	FbsChannel "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Channel"
+	FbsTransportTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/TransportTypes"
 	"github.com/jiyeyuran/mediasoup-go/v2/internal/channel"
 )
 
 // MEDIASOUP_WORKER_VERSION is the mediasoup C++ subprocess protocol version.
-const MEDIASOUP_WORKER_VERSION = "3.34.1"
+const MEDIASOUP_WORKER_VERSION = "3.40.0"
 
 // Worker represents a mediasoup C++ subprocess that runs in a single CPU core and handles Router
 // instances.
@@ -185,8 +184,8 @@ func NewWorker(workerBinaryPath string, options ...Option) (*Worker, error) {
 	// notify the worker process is running or stopped with error
 	doneCh := make(chan error)
 
-	sub := channel.Subscribe(strconv.Itoa(pid), func(ctx context.Context, notification *FbsNotification.NotificationT) {
-		if notification.Event == FbsNotification.EventWORKER_RUNNING && atomic.CompareAndSwapUint32(&spawnDone, 0, 1) {
+	sub := channel.Subscribe(strconv.Itoa(pid), func(ctx context.Context, notification *FbsChannel.ChannelNotificationT) {
+		if notification.Body.Type == FbsChannel.ChannelNotificationBodyWorkerRunning && atomic.CompareAndSwapUint32(&spawnDone, 0, 1) {
 			logger.DebugContext(ctx, "worker process is running")
 			close(doneCh)
 		}
@@ -394,8 +393,11 @@ func (w *Worker) CloseContext(ctx context.Context) {
 		}()
 
 		// Send notification to worker process.
-		w.channel.Notify(ctx, &FbsNotification.NotificationT{
-			Event: FbsNotification.EventWORKER_CLOSE,
+		w.channel.Notify(ctx, &FbsChannel.ChannelNotificationT{
+			Body: &FbsChannel.ChannelNotificationBodyT{
+				Type:  FbsChannel.ChannelNotificationBodyWorkerClose,
+				Value: &FbsWorker.WorkerCloseNotificationT{},
+			},
 		})
 	}
 
@@ -420,13 +422,16 @@ func (w *Worker) Dump() (dump *WorkerDump, err error) {
 func (w *Worker) DumpContext(ctx context.Context) (dump *WorkerDump, err error) {
 	w.logger.DebugContext(ctx, "Dump()")
 
-	respAny, err := w.channel.Request(ctx, &FbsRequest.RequestT{
-		Method: FbsRequest.MethodWORKER_DUMP,
+	respAny, err := w.channel.Request(ctx, &FbsChannel.ChannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyWorkerDump,
+			Value: &FbsWorker.WorkerDumpRequestT{},
+		},
 	})
 	if err != nil {
 		return
 	}
-	resp := respAny.(*FbsWorker.DumpResponseT)
+	resp := respAny.(*FbsWorker.WorkerDumpT)
 	dump = &WorkerDump{
 		Pid:             resp.Pid,
 		WebRtcServerIds: resp.WebRtcServerIds,
@@ -449,13 +454,16 @@ func (w *Worker) GetResourceUsage() (usage *WorkerResourceUsage, err error) {
 func (w *Worker) GetResourceUsageContext(ctx context.Context) (usage *WorkerResourceUsage, err error) {
 	w.logger.DebugContext(ctx, "GetResourceUsage()")
 
-	respAny, err := w.channel.Request(ctx, &FbsRequest.RequestT{
-		Method: FbsRequest.MethodWORKER_GET_RESOURCE_USAGE,
+	respAny, err := w.channel.Request(ctx, &FbsChannel.ChannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyWorkerGetResourceUsage,
+			Value: &FbsWorker.WorkerGetResourceUsageRequestT{},
+		},
 	})
 	if err != nil {
 		return
 	}
-	resp := respAny.(*FbsWorker.ResourceUsageResponseT)
+	resp := respAny.(*FbsWorker.WorkerGetResourceUsageResponseT)
 
 	return (*WorkerResourceUsage)(resp), nil
 }
@@ -468,11 +476,10 @@ func (w *Worker) UpdateSettings(settings *WorkerUpdatableSettings) (err error) {
 func (w *Worker) UpdateSettingsContext(ctx context.Context, settings *WorkerUpdatableSettings) (err error) {
 	w.logger.DebugContext(ctx, "UpdateSettings()")
 
-	_, err = w.channel.Request(ctx, &FbsRequest.RequestT{
-		Method: FbsRequest.MethodWORKER_UPDATE_SETTINGS,
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyWorker_UpdateSettingsRequest,
-			Value: &FbsWorker.UpdateSettingsRequestT{
+	_, err = w.channel.Request(ctx, &FbsChannel.ChannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyWorkerUpdateSettings,
+			Value: &FbsWorker.WorkerUpdateSettingsRequestT{
 				LogLevel: string(settings.LogLevel),
 				LogTags: collect(settings.LogTags, func(tag WorkerLogTag) string {
 					return string(tag)
@@ -494,35 +501,18 @@ func (w *Worker) CreateWebRtcServerContext(ctx context.Context, options *WebRtcS
 
 	id := UUID(WebRtcServerPrefix)
 
-	req := &FbsWorker.CreateWebRtcServerRequestT{
+	req := &FbsWorker.WorkerCreateWebRtcServerRequestT{
 		WebRtcServerId: id,
-		ListenInfos:    make([]*FbsTransport.ListenInfoT, len(options.ListenInfos)),
+		ListenInfos:    make([]*FbsTransportTypes.ListenInfoT, len(options.ListenInfos)),
 	}
 
 	for i, info := range options.ListenInfos {
-		req.ListenInfos[i] = &FbsTransport.ListenInfoT{
-			Protocol:         orElse(info.Protocol == TransportProtocolTCP, FbsTransport.ProtocolTCP, FbsTransport.ProtocolUDP),
-			Ip:               info.Ip,
-			Port:             info.Port,
-			AnnouncedAddress: info.AnnouncedAddress,
-			ExposeInternalIp: info.ExposeInternalIp,
-			SendBufferSize:   info.SendBufferSize,
-			RecvBufferSize:   info.RecvBufferSize,
-			PortRange: &FbsTransport.PortRangeT{
-				Min: info.PortRange.Min,
-				Max: info.PortRange.Max,
-			},
-			Flags: &FbsTransport.SocketFlagsT{
-				Ipv6Only:     info.Flags.IPv6Only,
-				UdpReusePort: info.Flags.UDPReusePort,
-			},
-		}
+		req.ListenInfos[i] = convertTransportListenInfo(*info)
 	}
 
-	_, err := w.channel.Request(ctx, &FbsRequest.RequestT{
-		Method: FbsRequest.MethodWORKER_CREATE_WEBRTCSERVER,
-		Body: &FbsRequest.BodyT{
-			Type:  FbsRequest.BodyWorker_CreateWebRtcServerRequest,
+	_, err := w.channel.Request(ctx, &FbsChannel.ChannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyWorkerCreateWebRtcServer,
 			Value: req,
 		},
 	})
@@ -563,13 +553,12 @@ func (w *Worker) CreateRouterContext(ctx context.Context, options *RouterOptions
 	}
 
 	routerId := UUID(RouterIDPrefix)
-	req := &FbsWorker.CreateRouterRequestT{
+	req := &FbsWorker.WorkerCreateRouterRequestT{
 		RouterId: routerId,
 	}
-	_, err = w.channel.Request(ctx, &FbsRequest.RequestT{
-		Method: FbsRequest.MethodWORKER_CREATE_ROUTER,
-		Body: &FbsRequest.BodyT{
-			Type:  FbsRequest.BodyWorker_CreateRouterRequest,
+	_, err = w.channel.Request(ctx, &FbsChannel.ChannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyWorkerCreateRouter,
 			Value: req,
 		},
 	})

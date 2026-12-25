@@ -82,14 +82,6 @@ const (
 )
 
 type ConsumerDump struct {
-	BaseConsumerDump
-	*SimpleConsumerDump
-	*SimulcastConsumerDump
-	*SvcConsumerDump
-	*PipeConsumerDump
-}
-
-type BaseConsumerDump struct {
 	Id                         string                   `json:"id"`
 	Type                       ConsumerType             `json:"type"`
 	ProducerId                 string                   `json:"producerId"`
@@ -101,33 +93,19 @@ type BaseConsumerDump struct {
 	Paused                     bool                     `json:"paused"`
 	ProducerPaused             bool                     `json:"producerPaused"`
 	Priority                   uint8                    `json:"priority"`
-}
-
-type SimpleConsumerDump struct {
-	RtpStream *RtpStreamDump `json:"rtpStream"`
-}
-
-type SimulcastConsumerDump struct {
-	RtpStream              *RtpStreamDump `json:"rtpStream"`
-	PreferredSpatialLayer  int16          `json:"preferredSpatialLayer"`
-	TargetSpatialLayer     int16          `json:"targetSpatialLayer"`
-	CurrentSpatialLayer    int16          `json:"currentSpatialLayer"`
-	PreferredTemporalLayer int16          `json:"preferredTemporalLayer"`
-	TargetTemporalLayer    int16          `json:"targetTemporalLayer"`
-	CurrentTemporalLayer   int16          `json:"currentTemporalLayer"`
-}
-
-type SvcConsumerDump = SimulcastConsumerDump
-
-type PipeConsumerDump struct {
-	RtpStreams []*RtpStreamDump `json:"rtpStreams"`
+	RtpStreams                 []*RtpStreamDump         `json:"rtpStreams"`
+	PreferredSpatialLayer      int16                    `json:"preferredSpatialLayer"`
+	TargetSpatialLayer         int16                    `json:"targetSpatialLayer"`
+	CurrentSpatialLayer        int16                    `json:"currentSpatialLayer"`
+	PreferredTemporalLayer     int16                    `json:"preferredTemporalLayer"`
+	TargetTemporalLayer        int16                    `json:"targetTemporalLayer"`
+	CurrentTemporalLayer       int16                    `json:"currentTemporalLayer"`
 }
 
 // RtpStreamDump represents the dump of an RTP stream.
 type RtpStreamDump struct {
-	Params    RtpStreamParametersDump `json:"params"`
-	Score     uint8                   `json:"score"`
-	RtxStream *RtxStreamDump          `json:"rtxStream,omitempty"`
+	Params RtpStreamParametersDump `json:"params"`
+	Score  uint8                   `json:"score"`
 }
 
 // RtpStreamParametersDump represents the parameters of an RTP stream dump.
@@ -149,22 +127,6 @@ type RtpStreamParametersDump struct {
 	SpatialLayers  uint8   `json:"spatialLayers"`
 	TemporalLayers uint8   `json:"temporalLayers"`
 }
-
-// RtxStreamDump represents the dump of an RTX stream.
-type RtxStreamDump struct {
-	Params RtxStreamParameters `json:"params"`
-}
-
-type RtxStreamParameters struct {
-	Ssrc        uint32 `json:"ssrc"`
-	PayloadType uint8  `json:"payloadType"`
-	MimeType    string `json:"mimeType"`
-	ClockRate   uint32 `json:"clockRate"`
-	Rrid        string `json:"rrid,omitempty"`
-	Cname       string `json:"cname"`
-}
-
-type ConsumerStat = RtpStreamStats
 
 // ConsumerTraceEventData is "trace" event data.
 type ConsumerTraceEventData struct {

@@ -87,7 +87,7 @@ type WorkerSettings struct {
 
 // ChannelRequestStats describes one completed request to the worker subprocess.
 type ChannelRequestStats struct {
-	// Method is the request method, such as "TRANSPORT_PRODUCE".
+	// Method is the request method, such as "TransportProduce".
 	Method string
 
 	// HandlerID identifies the object the request was addressed to, or "worker"

@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	FbsCommon "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Common"
-	FbsNotification "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Notification"
-	FbsProducer "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Producer"
+	FbsChannel "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Channel"
+	FbsRTC "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC"
+	FbsProducerTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/ProducerTypes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
@@ -277,38 +277,35 @@ func TestProducerHandlers(t *testing.T) {
 	videoProducer.OnVideoOrientationChange(mymock.OnProducerVideoOrientation)
 	videoProducer.OnTrace(mymock.OnProducerEventTrace)
 
-	channel.ProcessNotificationForTesting(&FbsNotification.NotificationT{
+	channel.ProcessNotificationForTesting(&FbsChannel.ChannelNotificationT{
 		HandlerId: videoProducer.Id(),
-		Event:     FbsNotification.EventPRODUCER_SCORE,
-		Body: &FbsNotification.BodyT{
-			Type: FbsNotification.BodyProducer_ScoreNotification,
-			Value: &FbsProducer.ScoreNotificationT{
-				Scores: []*FbsProducer.ScoreT{
+		Body: &FbsChannel.ChannelNotificationBodyT{
+			Type: FbsChannel.ChannelNotificationBodyProducerScore,
+			Value: &FbsRTC.ProducerScoreNotificationT{
+				Scores: []*FbsRTC.ProducerScoreT{
 					{EncodingIdx: 0, Ssrc: 11, Score: 10},
 				},
 			},
 		},
 	})
-	channel.ProcessNotificationForTesting(&FbsNotification.NotificationT{
+	channel.ProcessNotificationForTesting(&FbsChannel.ChannelNotificationT{
 		HandlerId: videoProducer.Id(),
-		Event:     FbsNotification.EventPRODUCER_SCORE,
-		Body: &FbsNotification.BodyT{
-			Type: FbsNotification.BodyProducer_ScoreNotification,
-			Value: &FbsProducer.ScoreNotificationT{
-				Scores: []*FbsProducer.ScoreT{
+		Body: &FbsChannel.ChannelNotificationBodyT{
+			Type: FbsChannel.ChannelNotificationBodyProducerScore,
+			Value: &FbsRTC.ProducerScoreNotificationT{
+				Scores: []*FbsRTC.ProducerScoreT{
 					{EncodingIdx: 0, Ssrc: 11, Score: 9},
 					{EncodingIdx: 1, Ssrc: 22, Score: 8},
 				},
 			},
 		},
 	})
-	channel.ProcessNotificationForTesting(&FbsNotification.NotificationT{
+	channel.ProcessNotificationForTesting(&FbsChannel.ChannelNotificationT{
 		HandlerId: videoProducer.Id(),
-		Event:     FbsNotification.EventPRODUCER_SCORE,
-		Body: &FbsNotification.BodyT{
-			Type: FbsNotification.BodyProducer_ScoreNotification,
-			Value: &FbsProducer.ScoreNotificationT{
-				Scores: []*FbsProducer.ScoreT{
+		Body: &FbsChannel.ChannelNotificationBodyT{
+			Type: FbsChannel.ChannelNotificationBodyProducerScore,
+			Value: &FbsRTC.ProducerScoreNotificationT{
+				Scores: []*FbsRTC.ProducerScoreT{
 					{EncodingIdx: 0, Ssrc: 11, Score: 9},
 					{EncodingIdx: 1, Ssrc: 22, Score: 9},
 				},
@@ -318,12 +315,11 @@ func TestProducerHandlers(t *testing.T) {
 
 	mymock.On("OnProducerVideoOrientation", ProducerVideoOrientation{})
 
-	channel.ProcessNotificationForTesting(&FbsNotification.NotificationT{
+	channel.ProcessNotificationForTesting(&FbsChannel.ChannelNotificationT{
 		HandlerId: videoProducer.Id(),
-		Event:     FbsNotification.EventPRODUCER_VIDEO_ORIENTATION_CHANGE,
-		Body: &FbsNotification.BodyT{
-			Type:  FbsNotification.BodyProducer_VideoOrientationChangeNotification,
-			Value: &FbsProducer.VideoOrientationChangeNotificationT{},
+		Body: &FbsChannel.ChannelNotificationBodyT{
+			Type:  FbsChannel.ChannelNotificationBodyProducerVideoOrientationChange,
+			Value: &FbsRTC.ProducerVideoOrientationChangeNotificationT{},
 		},
 	})
 
@@ -335,16 +331,15 @@ func TestProducerHandlers(t *testing.T) {
 		Timestamp: 123456789,
 	}), 1)
 
-	channel.ProcessNotificationForTesting(&FbsNotification.NotificationT{
+	channel.ProcessNotificationForTesting(&FbsChannel.ChannelNotificationT{
 		HandlerId: videoProducer.Id(),
-		Event:     FbsNotification.EventPRODUCER_TRACE,
-		Body: &FbsNotification.BodyT{
-			Type: FbsNotification.BodyProducer_TraceNotification,
-			Value: &FbsProducer.TraceNotificationT{
-				Type:      FbsProducer.TraceEventTypeRTP,
-				Direction: FbsCommon.TraceDirectionDIRECTION_OUT,
+		Body: &FbsChannel.ChannelNotificationBodyT{
+			Type: FbsChannel.ChannelNotificationBodyProducerTrace,
+			Value: &FbsRTC.ProducerTraceNotificationT{
+				Type:      FbsProducerTypes.TraceEventTypeRTP,
+				Direction: FbsProducerTypes.TraceDirectionDIRECTION_OUT,
 				Timestamp: 123456789,
-				Info:      &FbsProducer.TraceInfoT{},
+				Info:      &FbsRTC.ProducerTraceInfoT{},
 			},
 		},
 	})

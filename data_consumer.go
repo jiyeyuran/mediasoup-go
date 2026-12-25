@@ -6,10 +6,9 @@ import (
 	"slices"
 	"unsafe"
 
-	FbsDataConsumer "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/DataConsumer"
-	FbsNotification "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Notification"
-	FbsRequest "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Request"
-	FbsTransport "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Transport"
+	FbsChannel "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Channel"
+	FbsRTC "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC"
+	FbsDataConsumerTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/DataConsumerTypes"
 	"github.com/jiyeyuran/mediasoup-go/v2/internal/channel"
 )
 
@@ -143,12 +142,11 @@ func (c *DataConsumer) CloseContext(ctx context.Context) error {
 	}
 	c.logger.DebugContext(ctx, "Close()")
 
-	_, err := c.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodTRANSPORT_CLOSE_DATACONSUMER,
+	_, err := c.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: c.data.TransportId,
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyTransport_CloseDataConsumerRequest,
-			Value: &FbsTransport.CloseDataConsumerRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyTransportCloseDataConsumer,
+			Value: &FbsRTC.TransportCloseDataConsumerRequestT{
 				DataConsumerId: c.Id(),
 			},
 		},
@@ -172,20 +170,23 @@ func (c *DataConsumer) Dump() (*DataConsumerDump, error) {
 func (c *DataConsumer) DumpContext(ctx context.Context) (*DataConsumerDump, error) {
 	c.logger.DebugContext(ctx, "Dump()")
 
-	msg, err := c.channel.Request(ctx, &FbsRequest.RequestT{
+	msg, err := c.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: c.Id(),
-		Method:    FbsRequest.MethodDATACONSUMER_DUMP,
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyDataConsumerDump,
+			Value: &FbsRTC.DataConsumerDumpRequestT{},
+		},
 	})
 	if err != nil {
 		return nil, err
 	}
-	resp := msg.(*FbsDataConsumer.DumpResponseT)
+	resp := msg.(*FbsRTC.DataConsumerDumpT)
 	dump := &DataConsumerDump{
 		Id:                         resp.Id,
 		Subchannels:                resp.Subchannels,
 		Paused:                     resp.Paused,
 		DataProducerId:             resp.DataProducerId,
-		Type:                       orElse(resp.Type == FbsDataConsumer.TypeDIRECT, DataConsumerDirect, DataConsumerSctp),
+		Type:                       orElse(resp.Type == FbsDataConsumerTypes.TypeDIRECT, DataConsumerDirect, DataConsumerSctp),
 		BufferedAmount:             resp.BufferedAmount,
 		Label:                      resp.Label,
 		Protocol:                   resp.Protocol,
@@ -205,33 +206,24 @@ func (c *DataConsumer) DumpContext(ctx context.Context) (*DataConsumerDump, erro
 }
 
 // GetStats returns DataConsumer stats.
-func (c *DataConsumer) GetStats() ([]*DataConsumerStat, error) {
+func (c *DataConsumer) GetStats() ([]Stats, error) {
 	return c.GetStatsContext(context.Background())
 }
 
-func (c *DataConsumer) GetStatsContext(ctx context.Context) ([]*DataConsumerStat, error) {
+func (c *DataConsumer) GetStatsContext(ctx context.Context) ([]Stats, error) {
 	c.logger.DebugContext(ctx, "GetStats()")
 
-	msg, err := c.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodDATACONSUMER_GET_STATS,
+	msg, err := c.channel.Request(ctx, &FbsChannel.ChannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyDataConsumerGetStats,
+			Value: &FbsRTC.DataConsumerGetStatsRequestT{},
+		},
 		HandlerId: c.Id(),
 	})
 	if err != nil {
 		return nil, err
 	}
-	resp := msg.(*FbsDataConsumer.GetStatsResponseT)
-
-	return []*DataConsumerStat{
-		{
-			Type:           "data-consumer",
-			Timestamp:      resp.Timestamp,
-			Label:          resp.Label,
-			Protocol:       resp.Protocol,
-			MessagesSent:   resp.MessagesSent,
-			BytesSent:      resp.BytesSent,
-			BufferedAmount: resp.BufferedAmount,
-		},
-	}, nil
+	return parseStats(msg.(*FbsRTC.StatsCollectorGetStatsResponseT)), nil
 }
 
 // Pause the DataConsumer.
@@ -244,8 +236,11 @@ func (c *DataConsumer) PauseContext(ctx context.Context) error {
 
 	c.mu.Lock()
 
-	_, err := c.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodDATACONSUMER_PAUSE,
+	_, err := c.channel.Request(ctx, &FbsChannel.ChannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyDataConsumerPause,
+			Value: &FbsRTC.DataConsumerPauseRequestT{},
+		},
 		HandlerId: c.Id(),
 	})
 	if err != nil {
@@ -276,8 +271,11 @@ func (c *DataConsumer) ResumeContext(ctx context.Context) error {
 
 	c.mu.Lock()
 
-	_, err := c.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodDATACONSUMER_RESUME,
+	_, err := c.channel.Request(ctx, &FbsChannel.ChannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyDataConsumerResume,
+			Value: &FbsRTC.DataConsumerResumeRequestT{},
+		},
 		HandlerId: c.Id(),
 	})
 	if err != nil {
@@ -307,12 +305,11 @@ func (c *DataConsumer) SetBufferedAmountLowThreshold(threshold uint32) error {
 func (c *DataConsumer) SetBufferedAmountLowThresholdContext(ctx context.Context, threshold uint32) error {
 	c.logger.DebugContext(ctx, "SetBufferedAmountLowThreshold()")
 
-	_, err := c.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodDATACONSUMER_SET_BUFFERED_AMOUNT_LOW_THRESHOLD,
+	_, err := c.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: c.Id(),
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyDataConsumer_SetBufferedAmountLowThresholdRequest,
-			Value: &FbsDataConsumer.SetBufferedAmountLowThresholdRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyDataConsumerSetBufferedAmountLowThreshold,
+			Value: &FbsRTC.DataConsumerSetBufferedAmountLowThresholdRequestT{
 				Threshold: threshold,
 			},
 		},
@@ -328,14 +325,17 @@ func (c *DataConsumer) GetBufferedAmount() (uint32, error) {
 func (c *DataConsumer) GetBufferedAmountContext(ctx context.Context) (uint32, error) {
 	c.logger.DebugContext(ctx, "GetBufferedAmount()")
 
-	msg, err := c.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodDATACONSUMER_GET_BUFFERED_AMOUNT,
+	msg, err := c.channel.Request(ctx, &FbsChannel.ChannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyDataConsumerGetBufferedAmount,
+			Value: &FbsRTC.DataConsumerGetBufferedAmountRequestT{},
+		},
 		HandlerId: c.Id(),
 	})
 	if err != nil {
 		return 0, err
 	}
-	resp := msg.(*FbsDataConsumer.GetBufferedAmountResponseT)
+	resp := msg.(*FbsRTC.DataConsumerGetBufferedAmountResponseT)
 	return resp.BufferedAmount, nil
 }
 
@@ -400,12 +400,11 @@ func (c *DataConsumer) SendTextContext(ctx context.Context, message string) (buf
 }
 
 func (c *DataConsumer) send(ctx context.Context, data []byte, ppid SctpPayloadType) (uint32, error) {
-	msg, err := c.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodDATACONSUMER_SEND,
+	msg, err := c.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: c.Id(),
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyDataConsumer_SendRequest,
-			Value: &FbsDataConsumer.SendRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyDataConsumerSend,
+			Value: &FbsRTC.DataConsumerSendRequestT{
 				Data: data,
 				Ppid: uint32(ppid),
 			},
@@ -414,7 +413,7 @@ func (c *DataConsumer) send(ctx context.Context, data []byte, ppid SctpPayloadTy
 	if err != nil {
 		return 0, err
 	}
-	resp, _ := msg.(*FbsDataConsumer.SendResponseT)
+	resp, _ := msg.(*FbsRTC.DataConsumerSendResponseT)
 	if resp == nil {
 		return 0, nil
 	}
@@ -431,12 +430,11 @@ func (c *DataConsumer) SetSubchannelsContext(ctx context.Context, subchannels []
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	msg, err := c.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodDATACONSUMER_SET_SUBCHANNELS,
+	msg, err := c.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: c.Id(),
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyDataConsumer_SetSubchannelsRequest,
-			Value: &FbsDataConsumer.SetSubchannelsRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyDataConsumerSetSubchannels,
+			Value: &FbsRTC.DataConsumerSetSubchannelsRequestT{
 				Subchannels: subchannels,
 			},
 		},
@@ -444,7 +442,7 @@ func (c *DataConsumer) SetSubchannelsContext(ctx context.Context, subchannels []
 	if err != nil {
 		return err
 	}
-	resp := msg.(*FbsDataConsumer.SetSubchannelsResponseT)
+	resp := msg.(*FbsRTC.DataConsumerSetSubchannelsResponseT)
 	c.data.Subchannels = resp.Subchannels
 	return nil
 }
@@ -459,12 +457,11 @@ func (c *DataConsumer) AddSubChannelContext(ctx context.Context, subchannel uint
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	msg, err := c.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodDATACONSUMER_ADD_SUBCHANNEL,
+	msg, err := c.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: c.Id(),
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyDataConsumer_AddSubchannelRequest,
-			Value: &FbsDataConsumer.AddSubchannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyDataConsumerAddSubchannel,
+			Value: &FbsRTC.DataConsumerAddSubchannelRequestT{
 				Subchannel: subchannel,
 			},
 		},
@@ -472,7 +469,7 @@ func (c *DataConsumer) AddSubChannelContext(ctx context.Context, subchannel uint
 	if err != nil {
 		return err
 	}
-	resp := msg.(*FbsDataConsumer.AddSubchannelResponseT)
+	resp := msg.(*FbsRTC.DataConsumerAddSubchannelResponseT)
 	c.data.Subchannels = resp.Subchannels
 	return nil
 }
@@ -487,12 +484,11 @@ func (c *DataConsumer) RemoveSubChannelContext(ctx context.Context, subchannel u
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	msg, err := c.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodDATACONSUMER_REMOVE_SUBCHANNEL,
+	msg, err := c.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: c.Id(),
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyDataConsumer_RemoveSubchannelRequest,
-			Value: &FbsDataConsumer.RemoveSubchannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyDataConsumerRemoveSubchannel,
+			Value: &FbsRTC.DataConsumerRemoveSubchannelRequestT{
 				Subchannel: subchannel,
 			},
 		},
@@ -500,7 +496,7 @@ func (c *DataConsumer) RemoveSubChannelContext(ctx context.Context, subchannel u
 	if err != nil {
 		return err
 	}
-	resp := msg.(*FbsDataConsumer.RemoveSubchannelResponseT)
+	resp := msg.(*FbsRTC.DataConsumerRemoveSubchannelResponseT)
 	c.data.Subchannels = resp.Subchannels
 	return nil
 }
@@ -560,9 +556,9 @@ func (c *DataConsumer) OnMessage(listener func(payload []byte, ppid SctpPayloadT
 }
 
 func (c *DataConsumer) handleWorkerNotifications() *channel.Subscription {
-	return c.channel.Subscribe(c.Id(), func(ctx context.Context, notification *FbsNotification.NotificationT) {
-		switch event, body := notification.Event, notification.Body; event {
-		case FbsNotification.EventDATACONSUMER_DATAPRODUCER_CLOSE:
+	return c.channel.Subscribe(c.Id(), func(ctx context.Context, notification *FbsChannel.ChannelNotificationT) {
+		switch event, body := notification.Body.Type, notification.Body; event {
+		case FbsChannel.ChannelNotificationBodyDataConsumerDataProducerClose:
 			c.mu.RLock()
 			dataProducerCloseListeners := c.dataProducerCloseListeners.list()
 			c.mu.RUnlock()
@@ -573,7 +569,7 @@ func (c *DataConsumer) handleWorkerNotifications() *channel.Subscription {
 			}
 			c.dataProducerClosed(ctx)
 
-		case FbsNotification.EventDATACONSUMER_DATAPRODUCER_PAUSE:
+		case FbsChannel.ChannelNotificationBodyDataConsumerDataProducerPause:
 			c.mu.Lock()
 			if c.data.DataProducerPaused {
 				c.mu.Unlock()
@@ -596,7 +592,7 @@ func (c *DataConsumer) handleWorkerNotifications() *channel.Subscription {
 				}
 			}
 
-		case FbsNotification.EventDATACONSUMER_DATAPRODUCER_RESUME:
+		case FbsChannel.ChannelNotificationBodyDataConsumerDataProducerResume:
 			c.mu.Lock()
 			if !c.data.DataProducerPaused {
 				c.mu.Unlock()
@@ -619,7 +615,7 @@ func (c *DataConsumer) handleWorkerNotifications() *channel.Subscription {
 				}
 			}
 
-		case FbsNotification.EventDATACONSUMER_SCTP_SENDBUFFER_FULL:
+		case FbsChannel.ChannelNotificationBodyDataConsumerSctpSendBufferFull:
 			c.mu.RLock()
 			listeners := c.sctpSendBufferFullListeners.list()
 			c.mu.RUnlock()
@@ -628,8 +624,8 @@ func (c *DataConsumer) handleWorkerNotifications() *channel.Subscription {
 				listener()
 			}
 
-		case FbsNotification.EventDATACONSUMER_BUFFERED_AMOUNT_LOW:
-			Notification := body.Value.(*FbsDataConsumer.BufferedAmountLowNotificationT)
+		case FbsChannel.ChannelNotificationBodyDataConsumerBufferedAmountLow:
+			Notification := body.Value.(*FbsRTC.DataConsumerBufferedAmountLowNotificationT)
 			c.mu.RLock()
 			listeners := c.bufferedAmountLowListeners.list()
 			c.mu.RUnlock()
@@ -638,8 +634,8 @@ func (c *DataConsumer) handleWorkerNotifications() *channel.Subscription {
 				listener(Notification.BufferedAmount)
 			}
 
-		case FbsNotification.EventDATACONSUMER_MESSAGE:
-			notification := body.Value.(*FbsDataConsumer.MessageNotificationT)
+		case FbsChannel.ChannelNotificationBodyDataConsumerMessage:
+			notification := body.Value.(*FbsRTC.DataConsumerMessageNotificationT)
 			c.mu.RLock()
 			listeners := c.messageListeners.list()
 			c.mu.RUnlock()

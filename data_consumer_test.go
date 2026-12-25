@@ -98,12 +98,11 @@ func TestDataConsumerGetStats(t *testing.T) {
 	})
 	stats, err := dataConsumer.GetStats()
 	assert.NoError(t, err)
-	assert.Equal(t, &DataConsumerStat{
-		Type:      "data-consumer",
-		Timestamp: stats[0].Timestamp,
-		Label:     dataConsumer.Label(),
-		Protocol:  dataConsumer.Protocol(),
-	}, stats[0])
+	dataConsumerRecord := findStats[*DataConsumerStats](t, stats)
+	assert.Equal(t, "data-consumer", dataConsumerRecord.Type)
+	assert.Equal(t, dataConsumer.Label(), dataConsumerRecord.Label)
+	assert.Equal(t, dataConsumer.Protocol(), dataConsumerRecord.Protocol)
+
 }
 
 func TestDataConsumerClose(t *testing.T) {

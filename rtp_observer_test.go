@@ -4,9 +4,8 @@ import (
 	"context"
 	"testing"
 
-	FbsActiveSpeakerObserver "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/ActiveSpeakerObserver"
-	FbsAudioLevelObserver "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/AudioLevelObserver"
-	FbsNotification "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Notification"
+	FbsChannel "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Channel"
+	FbsRTC "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
@@ -109,27 +108,28 @@ func TestRtpObserverNotification(t *testing.T) {
 	o.OnSilence(mymock.OnSilence)
 	o.OnVolume(mymock.OnVolume)
 
-	o.channel.ProcessNotificationForTesting(&FbsNotification.NotificationT{
+	o.channel.ProcessNotificationForTesting(&FbsChannel.ChannelNotificationT{
 		HandlerId: o.Id(),
-		Event:     FbsNotification.EventACTIVESPEAKEROBSERVER_DOMINANT_SPEAKER,
-		Body: &FbsNotification.BodyT{
-			Type: FbsNotification.BodyActiveSpeakerObserver_DominantSpeakerNotification,
-			Value: &FbsActiveSpeakerObserver.DominantSpeakerNotificationT{
+		Body: &FbsChannel.ChannelNotificationBodyT{
+			Type: FbsChannel.ChannelNotificationBodyActiveSpeakerObserverDominantSpeaker,
+			Value: &FbsRTC.ActiveSpeakerObserverDominantSpeakerNotificationT{
 				ProducerId: speaker.Producer.Id(),
 			},
 		},
 	})
-	o.channel.ProcessNotificationForTesting(&FbsNotification.NotificationT{
+	o.channel.ProcessNotificationForTesting(&FbsChannel.ChannelNotificationT{
 		HandlerId: o.Id(),
-		Event:     FbsNotification.EventAUDIOLEVELOBSERVER_SILENCE,
+		Body: &FbsChannel.ChannelNotificationBodyT{
+			Type:  FbsChannel.ChannelNotificationBodyAudioLevelObserverSilence,
+			Value: &FbsRTC.AudioLevelObserverSilenceNotificationT{},
+		},
 	})
-	o.channel.ProcessNotificationForTesting(&FbsNotification.NotificationT{
+	o.channel.ProcessNotificationForTesting(&FbsChannel.ChannelNotificationT{
 		HandlerId: o.Id(),
-		Event:     FbsNotification.EventAUDIOLEVELOBSERVER_VOLUMES,
-		Body: &FbsNotification.BodyT{
-			Type: FbsNotification.BodyAudioLevelObserver_VolumesNotification,
-			Value: &FbsAudioLevelObserver.VolumesNotificationT{
-				Volumes: []*FbsAudioLevelObserver.VolumeT{
+		Body: &FbsChannel.ChannelNotificationBodyT{
+			Type: FbsChannel.ChannelNotificationBodyAudioLevelObserverVolumes,
+			Value: &FbsRTC.AudioLevelObserverVolumesNotificationT{
+				Volumes: []*FbsRTC.AudioLevelObserverVolumeT{
 					{ProducerId: volumes[0].Producer.Id(), Volume: volumes[0].Volume},
 				},
 			},

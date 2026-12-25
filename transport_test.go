@@ -107,35 +107,48 @@ func TestTransportDump(t *testing.T) {
 	assert.Equal(t, transport.Id(), dump.Id)
 }
 
+func findStats[T Stats](t *testing.T, records []Stats) T {
+	t.Helper()
+	for _, record := range records {
+		if v, ok := record.(T); ok {
+			assert.NotEmpty(t, v.GetBaseStats().Id)
+			assert.NotZero(t, v.GetBaseStats().Timestamp)
+			return v
+		}
+	}
+	var zero T
+	t.Fatalf("missing %T in %+v", zero, records)
+	return zero
+}
+
 func TestTransportGetStats(t *testing.T) {
-	transport := createWebRtcTransport(nil)
-	stats, err := transport.GetStats()
-	assert.NoError(t, err)
-	baseStats := stats.BaseTransportStat
-	assert.Equal(t, "webrtc-transport", baseStats.Type)
-	assert.NotZero(t, baseStats.Timestamp)
-	baseStats.Type = ""
-	baseStats.Timestamp = 0
-	baseStats.TransportId = ""
-	assert.Empty(t, baseStats)
-
-	webrtcStats := stats.WebRtcTransportStat
-	assert.EqualValues(t, "controlled", webrtcStats.IceRole)
-	assert.EqualValues(t, "new", webrtcStats.IceState)
-	assert.EqualValues(t, "new", webrtcStats.DtlsState)
-	assert.Empty(t, webrtcStats.IceSelectedTuple)
-
-	transport = createPlainTransport(nil)
-	stats, _ = transport.GetStats()
-	assert.Equal(t, "plain-transport", stats.Type)
-	assert.NotZero(t, stats.Timestamp)
-	assert.Equal(t, "4.4.4.4", stats.PlainTransportStat.Tuple.LocalAddress)
-	assert.NotZero(t, stats.PlainTransportStat.Tuple.LocalPort)
-
-	transport = createDirectTransport(nil)
-	stats, _ = transport.GetStats()
-	assert.Equal(t, "direct-transport", stats.Type)
-	assert.NotZero(t, stats.Timestamp)
+	for _, transport := range []*Transport{createWebRtcTransport(nil), createPlainTransport(nil), createDirectTransport(nil)} {
+		if transport.Type() == TransportPlain {
+			require.NoError(t, transport.Connect(&TransportConnectOptions{Ip: "127.0.0.1", Port: ref[uint16](1234)}))
+		}
+		records, err := transport.GetStats()
+		require.NoError(t, err)
+		stats := findStats[*TransportStats](t, records)
+		assert.Equal(t, "transport", stats.Type)
+		assert.Equal(t, "transport-"+transport.Id(), stats.Id)
+		assert.Zero(t, stats.BytesReceived)
+		if transport.Type() == TransportWebRTC {
+			assert.Equal(t, "controlled", stats.IceRole)
+			assert.EqualValues(t, "new", stats.IceState)
+			assert.EqualValues(t, "new", stats.DtlsState)
+			assert.Empty(t, stats.SelectedTupleId)
+			cert := findStats[*CertificateStats](t, records)
+			assert.Equal(t, stats.LocalCertificateId, cert.Id)
+			assert.NotEmpty(t, cert.Fingerprint)
+			assert.NotEmpty(t, cert.Base64Certificate)
+		} else if transport.Type() == TransportPlain {
+			tuple := findStats[*TupleStats](t, records)
+			assert.Equal(t, stats.Id, tuple.TransportId)
+			assert.Equal(t, transport.Data().PlainTransportData.Tuple.LocalAddress, tuple.LocalAddress)
+			assert.EqualValues(t, 1234, tuple.RemotePort)
+			assert.NotZero(t, tuple.LocalPort)
+		}
+	}
 }
 
 func TestTransportConnect(t *testing.T) {
@@ -215,8 +228,8 @@ func TestPlainTransportRtcpTuple(t *testing.T) {
 			Protocol: TransportProtocolUDP,
 			Ip:       "127.0.0.1",
 		},
-		RtcpMux: ref(false),
-		Comedia: true,
+		RtcpListenInfo: &TransportListenInfo{Protocol: TransportProtocolUDP, Ip: "127.0.0.1"},
+		Comedia:        true,
 	})
 	require.NoError(t, err)
 
@@ -971,4 +984,29 @@ func TestDirectTransportMessageSize(t *testing.T) {
 	assert.True(t, dump.Direct)
 	assert.EqualValues(t, 1024, dump.MaxSendMessageSize)
 	assert.EqualValues(t, 2048, dump.MaxReceiveMessageSize)
+}
+
+func TestTcpValidationTimeoutMs(t *testing.T) {
+	info := TransportListenInfo{Protocol: TransportProtocolTCP}
+	assert.Equal(t, uint32(10000), convertTransportListenInfo(info).TcpValidationTimeoutMs)
+	for _, timeout := range []uint32{0, 1500} {
+		info.TcpValidationTimeoutMs = &timeout
+		assert.Equal(t, timeout, convertTransportListenInfo(info).TcpValidationTimeoutMs)
+	}
+}
+
+func TestPlainTransportSrtpSuite(t *testing.T) {
+	router := createRouter(nil)
+	for _, suite := range []SrtpCryptoSuite{"", AEAD_AES_128_GCM} {
+		transport := createPlainTransport(router, func(options *PlainTransportOptions) {
+			options.EnableSrtp = true
+			options.SrtpCryptoSuite = suite
+		})
+		params := transport.Data().PlainTransportData.SrtpParameters
+		require.NotNil(t, params)
+		if suite == "" {
+			suite = AES_CM_128_HMAC_SHA1_80
+		}
+		assert.Equal(t, suite, params.CryptoSuite)
+	}
 }

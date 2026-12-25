@@ -40,16 +40,6 @@ type DataProducerDump struct {
 	Protocol             string                `json:"protocol,omitempty"`
 }
 
-// DataProducerStat define the statistic info for DataProducer.
-type DataProducerStat struct {
-	Type             string `json:"type,omitempty"`
-	Timestamp        uint64 `json:"timestamp,omitempty"`
-	Label            string `json:"label,omitempty"`
-	Protocol         string `json:"protocol,omitempty"`
-	MessagesReceived uint64 `json:"messagesReceived,omitempty"`
-	BytesReceived    uint64 `json:"bytesReceived,omitempty"`
-}
-
 type DataProducerSendOptions struct {
 	// Subchannels specifies that only data consumers subscribed to any of these
 	// subchannels will receive the message.

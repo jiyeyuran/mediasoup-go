@@ -4,25 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"golang.org/x/sync/errgroup"
 	"log/slog"
 	"strings"
 	"sync"
 
-	FbsActiveSpeakerObserver "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/ActiveSpeakerObserver"
-	FbsAudioLevelObserver "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/AudioLevelObserver"
-	FbsCommon "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Common"
-	FbsDirectTransport "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/DirectTransport"
-	FbsPipeTransport "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/PipeTransport"
-	FbsPlainTransport "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/PlainTransport"
-	FbsRequest "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Request"
-	FbsRouter "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Router"
-	FbsSrtpParameters "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/SrtpParameters"
-	FbsTransport "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Transport"
-	FbsWebRtcTransport "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/WebRtcTransport"
-	FbsWorker "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Worker"
-
+	FbsWorker "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS"
+	FbsChannel "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Channel"
+	FbsRTC "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC"
+	FbsICE "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/ICE"
+	FbsSRTPTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/SRTP/Types"
+	FbsTransportTypes "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RTC/TransportTypes"
 	"github.com/jiyeyuran/mediasoup-go/v2/internal/channel"
-	"golang.org/x/sync/errgroup"
 )
 
 type routerData struct {
@@ -192,11 +185,10 @@ func (r *Router) CloseContext(ctx context.Context) error {
 	}
 	r.logger.DebugContext(ctx, "Close()")
 
-	_, err := r.channel.Request(ctx, &FbsRequest.RequestT{
-		Method: FbsRequest.MethodWORKER_CLOSE_ROUTER,
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyWorker_CloseRouterRequest,
-			Value: &FbsWorker.CloseRouterRequestT{
+	_, err := r.channel.Request(ctx, &FbsChannel.ChannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyWorkerCloseRouter,
+			Value: &FbsWorker.WorkerCloseRouterRequestT{
 				RouterId: r.Id(),
 			},
 		},
@@ -226,52 +218,55 @@ func (r *Router) Dump() (dump *RouterDump, err error) {
 func (r *Router) DumpContext(ctx context.Context) (dump *RouterDump, err error) {
 	r.logger.DebugContext(ctx, "Dump()")
 
-	msg, err := r.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodROUTER_DUMP,
+	msg, err := r.channel.Request(ctx, &FbsChannel.ChannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyRouterDump,
+			Value: &FbsRTC.RouterDumpRequestT{},
+		},
 		HandlerId: r.Id(),
 	})
 	if err != nil {
 		return nil, err
 	}
-	result := msg.(*FbsRouter.DumpResponseT)
+	result := msg.(*FbsRTC.RouterDumpT)
 
 	return &RouterDump{
 		Id:             result.Id,
 		TransportIds:   result.TransportIds,
 		RtpObserverIds: result.RtpObserverIds,
 		MapProducerIdConsumerIds: collect(result.MapProducerIdConsumerIds,
-			func(item *FbsCommon.StringStringArrayT) KeyValues[string, string] {
+			func(item *FbsRTC.RouterProducerIdConsumerIdsEntryT) KeyValues[string, string] {
 				return KeyValues[string, string]{
-					Key:    item.Key,
-					Values: item.Values,
+					Key:    item.ProducerId,
+					Values: item.ConsumerIds,
 				}
 			}),
 		MapConsumerIdProducerId: collect(result.MapConsumerIdProducerId,
-			func(item *FbsCommon.StringStringT) KeyValue[string, string] {
+			func(item *FbsRTC.RouterConsumerIdProducerIdEntryT) KeyValue[string, string] {
 				return KeyValue[string, string]{
-					Key:   item.Key,
-					Value: item.Value,
+					Key:   item.ConsumerId,
+					Value: item.ProducerId,
 				}
 			}),
 		MapProducerIdObserverIds: collect(result.MapProducerIdObserverIds,
-			func(item *FbsCommon.StringStringArrayT) KeyValues[string, string] {
+			func(item *FbsRTC.RouterProducerIdObserverIdsEntryT) KeyValues[string, string] {
 				return KeyValues[string, string]{
-					Key:    item.Key,
-					Values: item.Values,
+					Key:    item.ProducerId,
+					Values: item.ObserverIds,
 				}
 			}),
 		MapDataProducerIdDataConsumerIds: collect(result.MapDataProducerIdDataConsumerIds,
-			func(item *FbsCommon.StringStringArrayT) KeyValues[string, string] {
+			func(item *FbsRTC.RouterDataProducerIdDataConsumerIdsEntryT) KeyValues[string, string] {
 				return KeyValues[string, string]{
-					Key:    item.Key,
-					Values: item.Values,
+					Key:    item.DataProducerId,
+					Values: item.DataConsumerIds,
 				}
 			}),
 		MapDataConsumerIdDataProducerId: collect(result.MapDataConsumerIdDataProducerId,
-			func(item *FbsCommon.StringStringT) KeyValue[string, string] {
+			func(item *FbsRTC.RouterDataConsumerIdDataProducerIdEntryT) KeyValue[string, string] {
 				return KeyValue[string, string]{
-					Key:   item.Key,
-					Value: item.Value,
+					Key:   item.DataConsumerId,
+					Value: item.DataProducerId,
 				}
 			}),
 	}, nil
@@ -299,14 +294,13 @@ func (r *Router) CreateActiveSpeakerObserverContext(ctx context.Context, options
 
 	rtpObserverId := UUID(RtpObserverIDPrefix)
 
-	_, err := r.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodROUTER_CREATE_ACTIVESPEAKEROBSERVER,
+	_, err := r.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: r.Id(),
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyRouter_CreateActiveSpeakerObserverRequest,
-			Value: &FbsRouter.CreateActiveSpeakerObserverRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyRouterCreateActiveSpeakerObserver,
+			Value: &FbsRTC.RouterCreateActiveSpeakerObserverRequestT{
 				RtpObserverId: rtpObserverId,
-				Options: &FbsActiveSpeakerObserver.ActiveSpeakerObserverOptionsT{
+				Options: &FbsRTC.ActiveSpeakerObserverOptionsT{
 					Interval: o.Interval,
 				},
 			},
@@ -358,14 +352,13 @@ func (r *Router) CreateAudioLevelObserverContext(ctx context.Context, options *A
 
 	rtpObserverId := UUID(RtpObserverIDPrefix)
 
-	_, err := r.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodROUTER_CREATE_AUDIOLEVELOBSERVER,
+	_, err := r.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: r.Id(),
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyRouter_CreateAudioLevelObserverRequest,
-			Value: &FbsRouter.CreateAudioLevelObserverRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyRouterCreateAudioLevelObserver,
+			Value: &FbsRTC.RouterCreateAudioLevelObserverRequestT{
 				RtpObserverId: rtpObserverId,
-				Options: &FbsAudioLevelObserver.AudioLevelObserverOptionsT{
+				Options: &FbsRTC.AudioLevelObserverOptionsT{
 					MaxEntries: o.MaxEntries,
 					Interval:   o.Interval,
 					Threshold:  o.Threshold,
@@ -429,37 +422,31 @@ func (r *Router) CreateWebRtcTransportContext(ctx context.Context, options *WebR
 		return nil, err
 	}
 
-	var (
-		method FbsRequest.Method
-		listen *FbsWebRtcTransport.ListenT
-	)
+	var listen *FbsRTC.WebRtcTransportListenT
 
 	if o.WebRtcServer != nil {
-		method = FbsRequest.MethodROUTER_CREATE_WEBRTCTRANSPORT_WITH_SERVER
-		listen = &FbsWebRtcTransport.ListenT{
-			Type: FbsWebRtcTransport.ListenListenServer,
-			Value: &FbsWebRtcTransport.ListenServerT{
+		listen = &FbsRTC.WebRtcTransportListenT{
+			Type: FbsRTC.WebRtcTransportListenWebRtcTransportListenServer,
+			Value: &FbsRTC.WebRtcTransportListenServerT{
 				WebRtcServerId: o.WebRtcServer.Id(),
 			},
 		}
 	} else {
-		method = FbsRequest.MethodROUTER_CREATE_WEBRTCTRANSPORT
-		listen = &FbsWebRtcTransport.ListenT{
-			Type: FbsWebRtcTransport.ListenListenIndividual,
-			Value: &FbsWebRtcTransport.ListenIndividualT{
+		listen = &FbsRTC.WebRtcTransportListenT{
+			Type: FbsRTC.WebRtcTransportListenWebRtcTransportListenIndividual,
+			Value: &FbsRTC.WebRtcTransportListenIndividualT{
 				ListenInfos: collect(o.ListenInfos, convertTransportListenInfo),
 			},
 		}
 	}
 
-	msg, err := r.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    method,
+	msg, err := r.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: r.Id(),
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyRouter_CreateWebRtcTransportRequest,
-			Value: &FbsRouter.CreateWebRtcTransportRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyRouterCreateWebRtcTransport,
+			Value: &FbsRTC.RouterCreateWebRtcTransportRequestT{
 				TransportId: transportId,
-				Options: &FbsWebRtcTransport.WebRtcTransportOptionsT{
+				Options: &FbsRTC.WebRtcTransportOptionsT{
 					Base:              baseTransportOptions,
 					Listen:            listen,
 					EnableUdp:         *o.EnableUdp,
@@ -474,7 +461,7 @@ func (r *Router) CreateWebRtcTransportContext(ctx context.Context, options *WebR
 	if err != nil {
 		return nil, err
 	}
-	result := msg.(*FbsWebRtcTransport.DumpResponseT)
+	result := msg.(*FbsRTC.WebRtcTransportDumpT)
 
 	data := &internalTransportData{
 		TransportId:   transportId,
@@ -488,7 +475,7 @@ func (r *Router) CreateWebRtcTransportContext(ctx context.Context, options *WebR
 				Password:         result.IceParameters.Password,
 				IceLite:          result.IceParameters.IceLite,
 			},
-			IceCandidates: collect(result.IceCandidates, func(item *FbsWebRtcTransport.IceCandidateT) IceCandidate {
+			IceCandidates: collect(result.IceCandidates, func(item *FbsICE.IceCandidateT) IceCandidate {
 				return IceCandidate{
 					Foundation: item.Foundation,
 					Priority:   item.Priority,
@@ -508,7 +495,7 @@ func (r *Router) CreateWebRtcTransportContext(ctx context.Context, options *WebR
 					LocalAddress: result.IceSelectedTuple.LocalAddress,
 					LocalPort:    result.IceSelectedTuple.LocalPort,
 					RemoteIp:     result.IceSelectedTuple.RemoteIp,
-					RemotePort:   result.IceSelectedTuple.RemotePort,
+					RemotePort:   unref(result.IceSelectedTuple.RemotePort),
 				}
 			}),
 			DtlsParameters: DtlsParameters{
@@ -543,19 +530,23 @@ func (r *Router) CreatePlainTransportContext(ctx context.Context, options *Plain
 	o := &PlainTransportOptions{
 		ListenInfo:      options.ListenInfo,
 		RtcpListenInfo:  options.RtcpListenInfo,
-		RtcpMux:         ref(true),
 		Comedia:         options.Comedia,
 		BweOptions:      options.BweOptions.withDefaults(),
 		EnableSctp:      options.EnableSctp,
 		SctpOptions:     options.SctpOptions.withDefaults(SctpZeroChecksumNone),
 		EnableSrtp:      options.EnableSrtp,
-		SrtpCryptoSuite: AES_CM_128_HMAC_SHA1_80,
+		SrtpCryptoSuite: orElse(options.SrtpCryptoSuite == "", AES_CM_128_HMAC_SHA1_80, options.SrtpCryptoSuite),
 		AppData:         orElse(options.AppData != nil, options.AppData, H{}),
 	}
-	if options.RtcpMux != nil {
-		o.RtcpMux = options.RtcpMux
-	}
 
+	var suite *FbsSRTPTypes.SrtpCryptoSuite
+	if o.EnableSrtp {
+		value, ok := FbsSRTPTypes.EnumValuesSrtpCryptoSuite[strings.ToUpper(string(o.SrtpCryptoSuite))]
+		if !ok {
+			return nil, fmt.Errorf("invalid SrtpCryptoSuite: %s", o.SrtpCryptoSuite)
+		}
+		suite = &value
+	}
 	transportId := UUID(TransportIDPrefix)
 	baseTransportOptions, err := convertTransportOptions(
 		o.BweOptions,
@@ -567,25 +558,21 @@ func (r *Router) CreatePlainTransportContext(ctx context.Context, options *Plain
 		return nil, err
 	}
 
-	msg, err := r.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodROUTER_CREATE_PLAINTRANSPORT,
+	msg, err := r.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: r.Id(),
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyRouter_CreatePlainTransportRequest,
-			Value: &FbsRouter.CreatePlainTransportRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyRouterCreatePlainTransport,
+			Value: &FbsRTC.RouterCreatePlainTransportRequestT{
 				TransportId: transportId,
-				Options: &FbsPlainTransport.PlainTransportOptionsT{
+				Options: &FbsRTC.PlainTransportOptionsT{
 					Base:       baseTransportOptions,
 					ListenInfo: convertTransportListenInfo(o.ListenInfo),
-					RtcpListenInfo: ifElse(o.RtcpListenInfo != nil, func() *FbsTransport.ListenInfoT {
+					RtcpListenInfo: ifElse(o.RtcpListenInfo != nil, func() *FbsTransportTypes.ListenInfoT {
 						return convertTransportListenInfo(*o.RtcpListenInfo)
 					}),
-					RtcpMux:    *o.RtcpMux,
-					Comedia:    o.Comedia,
-					EnableSrtp: o.EnableSrtp,
-					SrtpCryptoSuite: ifElse(len(o.SrtpCryptoSuite) > 0, func() *FbsSrtpParameters.SrtpCryptoSuite {
-						return ref(FbsSrtpParameters.EnumValuesSrtpCryptoSuite[strings.ToLower(string(o.SrtpCryptoSuite))])
-					}),
+					Comedia:         o.Comedia,
+					EnableSrtp:      o.EnableSrtp,
+					SrtpCryptoSuite: suite,
 				},
 			},
 		},
@@ -594,7 +581,7 @@ func (r *Router) CreatePlainTransportContext(ctx context.Context, options *Plain
 		return nil, err
 	}
 
-	result := msg.(*FbsPlainTransport.DumpResponseT)
+	result := msg.(*FbsRTC.PlainTransportDumpT)
 	data := &internalTransportData{
 		TransportId:   transportId,
 		TransportType: TransportPlain,
@@ -643,14 +630,13 @@ func (r *Router) CreatePipeTransportContext(ctx context.Context, options *PipeTr
 		return nil, err
 	}
 
-	msg, err := r.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodROUTER_CREATE_PIPETRANSPORT,
+	msg, err := r.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: r.Id(),
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyRouter_CreatePipeTransportRequest,
-			Value: &FbsRouter.CreatePipeTransportRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyRouterCreatePipeTransport,
+			Value: &FbsRTC.RouterCreatePipeTransportRequestT{
 				TransportId: transportId,
-				Options: &FbsPipeTransport.PipeTransportOptionsT{
+				Options: &FbsRTC.PipeTransportOptionsT{
 					Base:       baseTransportOptions,
 					ListenInfo: convertTransportListenInfo(o.ListenInfo),
 					EnableRtx:  o.EnableRtx,
@@ -662,7 +648,7 @@ func (r *Router) CreatePipeTransportContext(ctx context.Context, options *PipeTr
 	if err != nil {
 		return nil, err
 	}
-	result := msg.(*FbsPipeTransport.DumpResponseT)
+	result := msg.(*FbsRTC.PipeTransportDumpT)
 	data := &internalTransportData{
 		TransportId:   transportId,
 		TransportType: TransportPipe,
@@ -707,20 +693,19 @@ func (r *Router) CreateDirectTransportContext(ctx context.Context, options *Dire
 	}
 
 	transportId := UUID(TransportIDPrefix)
-	baseTranportOptions := &FbsTransport.OptionsT{
+	baseTranportOptions := &FbsRTC.TransportOptionsT{
 		Direct:                true,
 		MaxSendMessageSize:    o.MaxSendMessageSize,
 		MaxReceiveMessageSize: o.MaxReceiveMessageSize,
 	}
 
-	_, err := r.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodROUTER_CREATE_DIRECTTRANSPORT,
+	_, err := r.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: r.Id(),
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyRouter_CreateDirectTransportRequest,
-			Value: &FbsRouter.CreateDirectTransportRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyRouterCreateDirectTransport,
+			Value: &FbsRTC.RouterCreateDirectTransportRequestT{
 				TransportId: transportId,
-				Options: &FbsDirectTransport.DirectTransportOptionsT{
+				Options: &FbsRTC.DirectTransportOptionsT{
 					Base: baseTranportOptions,
 				},
 			},
