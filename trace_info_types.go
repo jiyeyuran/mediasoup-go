@@ -15,15 +15,15 @@ type RtpPacketDump struct {
 	Timestamp          uint32  `json:"timestamp"`
 	Marker             bool    `json:"marker"`
 	Ssrc               uint32  `json:"ssrc"`
-	IsKeyFrame         bool    `json:"isKeyFrame"`
 	Size               uint32  `json:"size"`
 	PayloadSize        uint32  `json:"payloadSize"`
-	SpatialLayer       byte    `json:"spatialLayer"`
-	TemporalLayer      byte    `json:"temporalLayer"`
 	Mid                string  `json:"mid"`
 	Rid                string  `json:"rid"`
 	Rrid               string  `json:"rrid"`
 	WideSequenceNumber *uint16 `json:"wideSequenceNumber,omitempty"`
+	IsKeyFrame         bool    `json:"isKeyFrame"`
+	SpatialLayer       *byte   `json:"spatialLayer,omitempty"`
+	TemporalLayer      *byte   `json:"temporalLayer,omitempty"`
 }
 
 // FirTraceInfo is "trace" event data for "fir" type.

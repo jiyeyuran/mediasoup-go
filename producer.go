@@ -5,14 +5,10 @@ import (
 	"log/slog"
 	"strings"
 
-	FbsCommon "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Common"
-	FbsNotification "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Notification"
-	FbsProducer "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Producer"
-	FbsRequest "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Request"
-	FbsRtpParameters "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RtpParameters"
-	FbsTransport "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Transport"
-
-	"github.com/jiyeyuran/mediasoup-go/v2/internal/channel"
+	FbsChannel "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/Channel"
+	FbsRTC "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC"
+	FbsProducerTypes "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/ProducerTypes"
+	"github.com/jiyeyuran/mediasoup-go/v3/internal/channel"
 )
 
 type producerData struct {
@@ -121,12 +117,11 @@ func (p *Producer) CloseContext(ctx context.Context) error {
 	}
 	p.logger.DebugContext(ctx, "Close()")
 
-	_, err := p.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodTRANSPORT_CLOSE_PRODUCER,
+	_, err := p.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: p.data.TransportId,
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyTransport_CloseProducerRequest,
-			Value: &FbsTransport.CloseProducerRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyTransportCloseProducer,
+			Value: &FbsRTC.TransportCloseProducerRequestT{
 				ProducerId: p.Id(),
 			},
 		},
@@ -150,27 +145,30 @@ func (p *Producer) Dump() (*ProducerDump, error) {
 func (p *Producer) DumpContext(ctx context.Context) (*ProducerDump, error) {
 	p.logger.DebugContext(ctx, "Dump()")
 
-	msg, err := p.channel.Request(ctx, &FbsRequest.RequestT{
+	msg, err := p.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: p.Id(),
-		Method:    FbsRequest.MethodPRODUCER_DUMP,
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyProducerDump,
+			Value: &FbsRTC.ProducerDumpRequestT{},
+		},
 	})
 	if err != nil {
 		return nil, err
 	}
-	resp := msg.(*FbsProducer.DumpResponseT)
+	resp := msg.(*FbsRTC.ProducerDumpT)
 	dump := &ProducerDump{
 		Id:            resp.Id,
 		Kind:          MediaKind(strings.ToLower(resp.Kind.String())),
 		Type:          ProducerType(strings.ToLower(resp.Type.String())),
 		RtpParameters: parseRtpParameters(resp.RtpParameters),
 		RtpMapping: &RtpMapping{
-			Codecs: collect(resp.RtpMapping.Codecs, func(codec *FbsRtpParameters.CodecMappingT) *RtpMappingCodec {
+			Codecs: collect(resp.RtpMapping.Codecs, func(codec *FbsRTC.ProducerRtpCodecMappingT) *RtpMappingCodec {
 				return &RtpMappingCodec{
 					PayloadType:       codec.PayloadType,
 					MappedPayloadType: codec.MappedPayloadType,
 				}
 			}),
-			Encodings: collect(resp.RtpMapping.Encodings, func(encoding *FbsRtpParameters.EncodingMappingT) *RtpMappingEncoding {
+			Encodings: collect(resp.RtpMapping.Encodings, func(encoding *FbsRTC.ProducerRtpEncodingMappingT) *RtpMappingEncoding {
 				return &RtpMappingEncoding{
 					Rid:        encoding.Rid,
 					Ssrc:       encoding.Ssrc,
@@ -179,7 +177,7 @@ func (p *Producer) DumpContext(ctx context.Context) (*ProducerDump, error) {
 			}),
 		},
 		RtpStreams: collect(resp.RtpStreams, parseRtpStreamDump),
-		TraceEventTypes: collect(resp.TraceEventTypes, func(typ FbsProducer.TraceEventType) ProducerTraceEventType {
+		TraceEventTypes: collect(resp.TraceEventTypes, func(typ FbsProducerTypes.TraceEventType) ProducerTraceEventType {
 			return ProducerTraceEventType(strings.ToLower(typ.String()))
 		}),
 		Paused: resp.Paused,
@@ -188,23 +186,24 @@ func (p *Producer) DumpContext(ctx context.Context) (*ProducerDump, error) {
 }
 
 // GetStats returns producer stats.
-func (p *Producer) GetStats() ([]*ProducerStat, error) {
+func (p *Producer) GetStats() ([]Stats, error) {
 	return p.GetStatsContext(context.Background())
 }
 
-func (p *Producer) GetStatsContext(ctx context.Context) ([]*ProducerStat, error) {
+func (p *Producer) GetStatsContext(ctx context.Context) ([]Stats, error) {
 	p.logger.DebugContext(ctx, "GetStats()")
 
-	msg, err := p.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodPRODUCER_GET_STATS,
+	msg, err := p.channel.Request(ctx, &FbsChannel.ChannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyProducerGetStats,
+			Value: &FbsRTC.ProducerGetStatsRequestT{},
+		},
 		HandlerId: p.Id(),
 	})
 	if err != nil {
 		return nil, err
 	}
-	resp := msg.(*FbsProducer.GetStatsResponseT)
-
-	return collect(resp.Stats, parseRtpStreamStats), nil
+	return parseStats(msg.(*FbsRTC.StatsCollectorGetStatsResponseT)), nil
 }
 
 // Pause the producer.
@@ -217,8 +216,11 @@ func (p *Producer) PauseContext(ctx context.Context) error {
 
 	p.mu.Lock()
 
-	_, err := p.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodPRODUCER_PAUSE,
+	_, err := p.channel.Request(ctx, &FbsChannel.ChannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyProducerPause,
+			Value: &FbsRTC.ProducerPauseRequestT{},
+		},
 		HandlerId: p.Id(),
 	})
 	if err != nil {
@@ -249,8 +251,11 @@ func (p *Producer) ResumeContext(ctx context.Context) error {
 
 	p.mu.Lock()
 
-	_, err := p.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodPRODUCER_RESUME,
+	_, err := p.channel.Request(ctx, &FbsChannel.ChannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyProducerResume,
+			Value: &FbsRTC.ProducerResumeRequestT{},
+		},
 		HandlerId: p.Id(),
 	})
 	if err != nil {
@@ -281,18 +286,17 @@ func (p *Producer) EnableTraceEventContext(ctx context.Context, events []Produce
 	p.logger.DebugContext(ctx, "EnableTraceEvent()")
 
 	events = filter(events, func(typ ProducerTraceEventType) bool {
-		_, ok := FbsProducer.EnumValuesTraceEventType[strings.ToUpper(string(typ))]
+		_, ok := FbsProducerTypes.EnumValuesTraceEventType[strings.ToUpper(string(typ))]
 		return ok
 	})
 
-	_, err := p.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodPRODUCER_ENABLE_TRACE_EVENT,
+	_, err := p.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: p.Id(),
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyProducer_EnableTraceEventRequest,
-			Value: &FbsProducer.EnableTraceEventRequestT{
-				Events: collect(events, func(typ ProducerTraceEventType) FbsProducer.TraceEventType {
-					return FbsProducer.EnumValuesTraceEventType[strings.ToUpper(string(typ))]
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyProducerEnableTraceEvent,
+			Value: &FbsRTC.ProducerEnableTraceEventRequestT{
+				Events: collect(events, func(typ ProducerTraceEventType) FbsProducerTypes.TraceEventType {
+					return FbsProducerTypes.EnumValuesTraceEventType[strings.ToUpper(string(typ))]
 				}),
 			},
 		},
@@ -308,12 +312,11 @@ func (p *Producer) Send(rtpPacket []byte) error {
 func (p *Producer) SendContext(ctx context.Context, rtpPacket []byte) error {
 	p.logger.DebugContext(ctx, "Send()")
 
-	return p.channel.Notify(ctx, &FbsNotification.NotificationT{
-		Event:     FbsNotification.EventPRODUCER_SEND,
+	return p.channel.Notify(ctx, &FbsChannel.ChannelNotificationT{
 		HandlerId: p.Id(),
-		Body: &FbsNotification.BodyT{
-			Type: FbsNotification.BodyProducer_SendNotification,
-			Value: &FbsProducer.SendNotificationT{
+		Body: &FbsChannel.ChannelNotificationBodyT{
+			Type: FbsChannel.ChannelNotificationBodyProducerSend,
+			Value: &FbsRTC.ProducerSendNotificationT{
 				Data: rtpPacket,
 			},
 		},
@@ -357,11 +360,11 @@ func (p *Producer) OnTrace(listener func(trace ProducerTraceEventData)) (removeL
 }
 
 func (p *Producer) handleWorkerNotifications() {
-	p.sub = p.channel.Subscribe(p.Id(), func(ctx context.Context, notification *FbsNotification.NotificationT) {
-		switch event, body := notification.Event, notification.Body; event {
-		case FbsNotification.EventPRODUCER_SCORE:
-			Notification := body.Value.(*FbsProducer.ScoreNotificationT)
-			scores := collect(Notification.Scores, func(score *FbsProducer.ScoreT) ProducerScore {
+	p.sub = p.channel.Subscribe(p.Id(), func(ctx context.Context, notification *FbsChannel.ChannelNotificationT) {
+		switch event, body := notification.Body.Type, notification.Body; event {
+		case FbsChannel.ChannelNotificationBodyProducerScore:
+			Notification := body.Value.(*FbsRTC.ProducerScoreNotificationT)
+			scores := collect(Notification.Scores, func(score *FbsRTC.ProducerScoreT) ProducerScore {
 				return ProducerScore{
 					EncodingIdx: score.EncodingIdx,
 					Rid:         score.Rid,
@@ -379,8 +382,8 @@ func (p *Producer) handleWorkerNotifications() {
 				listener(scores)
 			}
 
-		case FbsNotification.EventPRODUCER_VIDEO_ORIENTATION_CHANGE:
-			notification := body.Value.(*FbsProducer.VideoOrientationChangeNotificationT)
+		case FbsChannel.ChannelNotificationBodyProducerVideoOrientationChange:
+			notification := body.Value.(*FbsRTC.ProducerVideoOrientationChangeNotificationT)
 			videoOrientation := ProducerVideoOrientation{
 				Camera:   notification.Camera,
 				Flip:     notification.Flip,
@@ -395,12 +398,12 @@ func (p *Producer) handleWorkerNotifications() {
 				listener(videoOrientation)
 			}
 
-		case FbsNotification.EventPRODUCER_TRACE:
-			notification := body.Value.(*FbsProducer.TraceNotificationT)
+		case FbsChannel.ChannelNotificationBodyProducerTrace:
+			notification := body.Value.(*FbsRTC.ProducerTraceNotificationT)
 			trace := ProducerTraceEventData{
 				Type:      ProducerTraceEventType(strings.ToLower(notification.Type.String())),
 				Timestamp: notification.Timestamp,
-				Direction: orElse(notification.Direction == FbsCommon.TraceDirectionDIRECTION_IN, "in", "out"),
+				Direction: orElse(notification.Direction == FbsProducerTypes.TraceDirectionDIRECTION_IN, "in", "out"),
 				Info:      parseProducerTraceInfo(notification.Info),
 			}
 
@@ -457,36 +460,36 @@ func (p *Producer) syncState(ctx context.Context, other *Producer) error {
 	return nil
 }
 
-func parseProducerTraceInfo(info *FbsProducer.TraceInfoT) any {
+func parseProducerTraceInfo(info *FbsRTC.ProducerTraceInfoT) any {
 	switch info.Type {
-	case FbsProducer.TraceInfoRtpTraceInfo:
-		value := info.Value.(*FbsProducer.RtpTraceInfoT)
+	case FbsRTC.ProducerTraceInfoProducerRtpTraceInfo:
+		value := info.Value.(*FbsRTC.ProducerRtpTraceInfoT)
 		return &RtpTraceInfo{
 			RtpPacket: ref(RtpPacketDump(*value.RtpPacket)),
 			IsRtx:     value.IsRtx,
 		}
 
-	case FbsProducer.TraceInfoKeyFrameTraceInfo:
-		value := info.Value.(*FbsProducer.KeyFrameTraceInfoT)
+	case FbsRTC.ProducerTraceInfoProducerKeyFrameTraceInfo:
+		value := info.Value.(*FbsRTC.ProducerKeyFrameTraceInfoT)
 		return &KeyFrameTraceInfo{
 			RtpPacket: ref(RtpPacketDump(*value.RtpPacket)),
 			IsRtx:     value.IsRtx,
 		}
 
-	case FbsProducer.TraceInfoFirTraceInfo:
-		value := info.Value.(*FbsProducer.FirTraceInfoT)
+	case FbsRTC.ProducerTraceInfoProducerFirTraceInfo:
+		value := info.Value.(*FbsRTC.ProducerFirTraceInfoT)
 		return &FirTraceInfo{
 			Ssrc: value.Ssrc,
 		}
 
-	case FbsProducer.TraceInfoPliTraceInfo:
-		value := info.Value.(*FbsProducer.PliTraceInfoT)
+	case FbsRTC.ProducerTraceInfoProducerPliTraceInfo:
+		value := info.Value.(*FbsRTC.ProducerPliTraceInfoT)
 		return &PliTraceInfo{
 			Ssrc: value.Ssrc,
 		}
 
-	case FbsProducer.TraceInfoSrTraceInfo:
-		value := info.Value.(*FbsProducer.SrTraceInfoT)
+	case FbsRTC.ProducerTraceInfoProducerSrTraceInfo:
+		value := info.Value.(*FbsRTC.ProducerSrTraceInfoT)
 		return ref(*value)
 
 	default:

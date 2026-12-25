@@ -3,6 +3,8 @@ package channel
 import (
 	"errors"
 	"fmt"
+
+	FbsChannel "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/Channel"
 )
 
 var (
@@ -20,15 +22,15 @@ var (
 
 // newRequestError builds the error of a rejected request, mapping the error types known by the
 // worker to sentinel errors so that callers can match them with errors.Is.
-func newRequestError(errType, reason string) error {
+func newRequestError(errType FbsChannel.ChannelRequestErrorType, reason string) error {
 	switch errType {
-	case "NotFoundError":
+	case FbsChannel.ChannelRequestErrorTypeNOT_FOUND_ERROR:
 		return fmt.Errorf("%w: %s", ErrNotFound, reason)
 
-	case "TypeError":
+	case FbsChannel.ChannelRequestErrorTypeTYPE_ERROR:
 		return fmt.Errorf("%w: %s", ErrInvalidType, reason)
 
 	default:
-		return errors.New(errType + ": " + reason)
+		return errors.New(errType.String() + ": " + reason)
 	}
 }

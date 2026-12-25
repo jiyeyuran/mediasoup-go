@@ -3,7 +3,7 @@ package mediasoup
 import (
 	"testing"
 
-	FbsTransport "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Transport"
+	FbsSCTPTypes "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/SCTP/Types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -370,6 +370,7 @@ func TestRtpParameters(t *testing.T) {
 		false,
 		true,
 		true,
+		true,
 	)
 	assert.NoError(t, err)
 
@@ -569,6 +570,7 @@ func TestGetConsumerRtpParametersWithBweDisabled(t *testing.T) {
 		remoteRtpCapabilities,
 		false,
 		true,
+		true,
 		false,
 	)
 	assert.NoError(t, err)
@@ -597,7 +599,7 @@ func TestConvertTransportOptionsBweAndSctpZeroChecksum(t *testing.T) {
 	assert.EqualValues(t, 2<<33, *options.MaxIncomingBitrate)
 	assert.EqualValues(t, 3<<33, *options.MaxOutgoingBitrate)
 	assert.EqualValues(t, 1<<32, *options.MinOutgoingBitrate)
-	assert.Equal(t, FbsTransport.SctpZeroChecksumTRUSTED_NETWORK, options.SctpZeroChecksum)
+	assert.Equal(t, FbsSCTPTypes.SctpZeroChecksumTRUSTED_NETWORK, options.SctpZeroChecksum)
 
 	_, err = convertTransportOptions(
 		BweOptions{EnableBwe: ref(true)}.withDefaults(),

@@ -5,13 +5,9 @@ import (
 	"fmt"
 	"log/slog"
 
-	FbsActiveSpeakerObserver "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/ActiveSpeakerObserver"
-	FbsAudioLevelObserver "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/AudioLevelObserver"
-	FbsNotification "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Notification"
-	FbsRequest "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Request"
-	FbsRouter "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Router"
-	FbsRtpObserver "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RtpObserver"
-	"github.com/jiyeyuran/mediasoup-go/v2/internal/channel"
+	FbsChannel "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/Channel"
+	FbsRTC "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC"
+	"github.com/jiyeyuran/mediasoup-go/v3/internal/channel"
 )
 
 type rtpObserverData struct {
@@ -84,12 +80,11 @@ func (r *RtpObserver) CloseContext(ctx context.Context) error {
 	}
 	r.logger.DebugContext(ctx, "Close()")
 
-	_, err := r.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodROUTER_CLOSE_RTPOBSERVER,
+	_, err := r.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: r.data.RouterId,
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyRouter_CloseRtpObserverRequest,
-			Value: &FbsRouter.CloseRtpObserverRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyRouterCloseRtpObserver,
+			Value: &FbsRTC.RouterCloseRtpObserverRequestT{
 				RtpObserverId: r.data.Id,
 			},
 		},
@@ -116,8 +111,11 @@ func (r *RtpObserver) PauseContext(ctx context.Context) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	_, err := r.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodRTPOBSERVER_PAUSE,
+	_, err := r.channel.Request(ctx, &FbsChannel.ChannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyRtpObserverPause,
+			Value: &FbsRTC.RtpObserverPauseRequestT{},
+		},
 		HandlerId: r.Id(),
 	})
 	if err != nil {
@@ -138,8 +136,11 @@ func (r *RtpObserver) ResumeContext(ctx context.Context) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	_, err := r.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodRTPOBSERVER_RESUME,
+	_, err := r.channel.Request(ctx, &FbsChannel.ChannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyRtpObserverResume,
+			Value: &FbsRTC.RtpObserverResumeRequestT{},
+		},
 		HandlerId: r.Id(),
 	})
 	if err != nil {
@@ -162,12 +163,11 @@ func (r *RtpObserver) AddProducerContext(ctx context.Context, producerId string)
 		return fmt.Errorf("%w: producer with id %q not found", ErrNotFound, producerId)
 	}
 
-	_, err := r.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodRTPOBSERVER_ADD_PRODUCER,
+	_, err := r.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: r.Id(),
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyRtpObserver_AddProducerRequest,
-			Value: &FbsRtpObserver.AddProducerRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyRtpObserverAddProducer,
+			Value: &FbsRTC.RtpObserverAddProducerRequestT{
 				ProducerId: producerId,
 			},
 		},
@@ -188,12 +188,11 @@ func (r *RtpObserver) RemoveProducerContext(ctx context.Context, producerId stri
 		return fmt.Errorf("%w: producer with id %q not found", ErrNotFound, producerId)
 	}
 
-	_, err := r.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodRTPOBSERVER_REMOVE_PRODUCER,
+	_, err := r.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: r.Id(),
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyRtpObserver_RemoveProducerRequest,
-			Value: &FbsRtpObserver.RemoveProducerRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyRtpObserverRemoveProducer,
+			Value: &FbsRTC.RtpObserverRemoveProducerRequestT{
 				ProducerId: producerId,
 			},
 		},
@@ -220,10 +219,10 @@ func (r *RtpObserver) OnSilence(listener func()) (removeListener func()) {
 }
 
 func (r *RtpObserver) handleWorkerNotifications() {
-	r.sub = r.channel.Subscribe(r.Id(), func(ctx context.Context, notification *FbsNotification.NotificationT) {
-		switch event, body := notification.Event, notification.Body; event {
-		case FbsNotification.EventACTIVESPEAKEROBSERVER_DOMINANT_SPEAKER:
-			notification := body.Value.(*FbsActiveSpeakerObserver.DominantSpeakerNotificationT)
+	r.sub = r.channel.Subscribe(r.Id(), func(ctx context.Context, notification *FbsChannel.ChannelNotificationT) {
+		switch event, body := notification.Body.Type, notification.Body; event {
+		case FbsChannel.ChannelNotificationBodyActiveSpeakerObserverDominantSpeaker:
+			notification := body.Value.(*FbsRTC.ActiveSpeakerObserverDominantSpeakerNotificationT)
 
 			r.mu.RLock()
 			handlers := r.dominantSpeakerHandlers.list()
@@ -240,8 +239,8 @@ func (r *RtpObserver) handleWorkerNotifications() {
 				})
 			}
 
-		case FbsNotification.EventAUDIOLEVELOBSERVER_VOLUMES:
-			notification := body.Value.(*FbsAudioLevelObserver.VolumesNotificationT)
+		case FbsChannel.ChannelNotificationBodyAudioLevelObserverVolumes:
+			notification := body.Value.(*FbsRTC.AudioLevelObserverVolumesNotificationT)
 
 			r.mu.RLock()
 			handlers := r.volumeHandlers.list()
@@ -263,7 +262,7 @@ func (r *RtpObserver) handleWorkerNotifications() {
 				listener(volumes)
 			}
 
-		case FbsNotification.EventAUDIOLEVELOBSERVER_SILENCE:
+		case FbsChannel.ChannelNotificationBodyAudioLevelObserverSilence:
 			r.mu.RLock()
 			handlers := r.silenceHandlers.list()
 			r.mu.RUnlock()

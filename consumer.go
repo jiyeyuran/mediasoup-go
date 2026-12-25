@@ -2,18 +2,14 @@ package mediasoup
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"strings"
 
-	FbsCommon "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Common"
-	FbsConsumer "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Consumer"
-	FbsNotification "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Notification"
-	FbsRequest "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Request"
-	FbsRtpParameters "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RtpParameters"
-	FbsRtpStream "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/RtpStream"
-	FbsTransport "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Transport"
-	"github.com/jiyeyuran/mediasoup-go/v2/internal/channel"
+	FbsChannel "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/Channel"
+	FbsRTC "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC"
+	FbsConsumerTypes "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/ConsumerTypes"
+	FbsRTP "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC/RTP"
+	"github.com/jiyeyuran/mediasoup-go/v3/internal/channel"
 )
 
 type consumerData struct {
@@ -164,12 +160,11 @@ func (c *Consumer) CloseContext(ctx context.Context) error {
 	}
 	c.logger.DebugContext(ctx, "Close()")
 
-	_, err := c.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodTRANSPORT_CLOSE_CONSUMER,
+	_, err := c.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: c.data.TransportId,
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyTransport_CloseConsumerRequest,
-			Value: &FbsTransport.CloseConsumerRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyTransportCloseConsumer,
+			Value: &FbsRTC.TransportCloseConsumerRequestT{
 				ConsumerId: c.Id(),
 			},
 		},
@@ -194,85 +189,60 @@ func (c *Consumer) Dump() (*ConsumerDump, error) {
 func (c *Consumer) DumpContext(ctx context.Context) (*ConsumerDump, error) {
 	c.logger.DebugContext(ctx, "Dump()")
 
-	msg, err := c.channel.Request(ctx, &FbsRequest.RequestT{
+	msg, err := c.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: c.Id(),
-		Method:    FbsRequest.MethodCONSUMER_DUMP,
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyConsumerDump,
+			Value: &FbsRTC.ConsumerDumpRequestT{},
+		},
 	})
 	if err != nil {
 		return nil, err
 	}
-	resp := msg.(*FbsConsumer.DumpResponseT)
-	base := resp.Data.Base
-	dump := &ConsumerDump{
-		BaseConsumerDump: BaseConsumerDump{
-			Id:                         base.Id,
-			ProducerId:                 base.ProducerId,
-			Type:                       ConsumerType(strings.ToLower(base.Type.String())),
-			Kind:                       MediaKind(strings.ToLower(base.Kind.String())),
-			RtpParameters:              parseRtpParameters(base.RtpParameters),
-			ConsumableRtpEncodings:     collect(base.ConsumableRtpEncodings, parseRtpEncodingParameters),
-			SupportedCodecPayloadTypes: collect(base.SupportedCodecPayloadTypes, func(v byte) int { return int(v) }),
-			TraceEventTypes: collect(base.TraceEventTypes, func(v FbsConsumer.TraceEventType) ConsumerTraceEventType {
-				return ConsumerTraceEventType(strings.ToLower(v.String()))
-			}),
-			Paused:         base.Paused,
-			ProducerPaused: base.ProducerPaused,
-			Priority:       base.Priority,
-		},
-	}
-
-	switch data := resp.Data; data.Base.Type {
-	case FbsRtpParameters.TypeSIMPLE:
-		dump.SimpleConsumerDump = &SimpleConsumerDump{
-			RtpStream: parseRtpStreamDump(data.RtpStreams[0]),
-		}
-
-	case FbsRtpParameters.TypeSIMULCAST, FbsRtpParameters.TypeSVC:
-		specificDump := &SimulcastConsumerDump{
-			RtpStream:              parseRtpStreamDump(data.RtpStreams[0]),
-			PreferredSpatialLayer:  *data.PreferredSpatialLayer,
-			TargetSpatialLayer:     *data.TargetSpatialLayer,
-			CurrentSpatialLayer:    *data.CurrentSpatialLayer,
-			PreferredTemporalLayer: *data.PreferredTemporalLayer,
-			TargetTemporalLayer:    *data.TargetTemporalLayer,
-			CurrentTemporalLayer:   *data.CurrentTemporalLayer,
-		}
-		if data.Base.Type == FbsRtpParameters.TypeSVC {
-			dump.SvcConsumerDump = specificDump
-		} else {
-			dump.SimulcastConsumerDump = specificDump
-		}
-
-	case FbsRtpParameters.TypePIPE:
-		dump.PipeConsumerDump = &PipeConsumerDump{
-			RtpStreams: collect(data.RtpStreams, parseRtpStreamDump),
-		}
-
-	default:
-		return nil, fmt.Errorf("invalid Consumer type: %s", data.Base.Type)
-	}
-
-	return dump, nil
+	resp := msg.(*FbsRTC.ConsumerDumpT)
+	return &ConsumerDump{
+		Id:                         resp.Id,
+		ProducerId:                 resp.ProducerId,
+		Type:                       ConsumerType(strings.ToLower(resp.Type.String())),
+		Kind:                       MediaKind(strings.ToLower(resp.Kind.String())),
+		RtpParameters:              parseRtpParameters(resp.RtpParameters),
+		ConsumableRtpEncodings:     collect(resp.ConsumableRtpEncodings, parseRtpEncodingParameters),
+		SupportedCodecPayloadTypes: collect(resp.SupportedCodecPayloadTypes, func(v byte) int { return int(v) }),
+		TraceEventTypes: collect(resp.TraceEventTypes, func(v FbsConsumerTypes.TraceEventType) ConsumerTraceEventType {
+			return ConsumerTraceEventType(strings.ToLower(v.String()))
+		}),
+		Paused:                 resp.Paused,
+		ProducerPaused:         resp.ProducerPaused,
+		Priority:               resp.Priority,
+		RtpStreams:             collect(resp.RtpStreams, parseRtpStreamDump),
+		PreferredSpatialLayer:  resp.PreferredSpatialLayer,
+		TargetSpatialLayer:     resp.TargetSpatialLayer,
+		CurrentSpatialLayer:    resp.CurrentSpatialLayer,
+		PreferredTemporalLayer: resp.PreferredTemporalLayer,
+		TargetTemporalLayer:    resp.TargetTemporalLayer,
+		CurrentTemporalLayer:   resp.CurrentTemporalLayer,
+	}, nil
 }
 
 // GetStats returns Consumer stats.
-func (c *Consumer) GetStats() ([]*ConsumerStat, error) {
+func (c *Consumer) GetStats() ([]Stats, error) {
 	return c.GetStatsContext(context.Background())
 }
 
-func (c *Consumer) GetStatsContext(ctx context.Context) ([]*ConsumerStat, error) {
+func (c *Consumer) GetStatsContext(ctx context.Context) ([]Stats, error) {
 	c.logger.DebugContext(ctx, "GetStats()")
 
-	msg, err := c.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodCONSUMER_GET_STATS,
+	msg, err := c.channel.Request(ctx, &FbsChannel.ChannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyConsumerGetStats,
+			Value: &FbsRTC.ConsumerGetStatsRequestT{},
+		},
 		HandlerId: c.Id(),
 	})
 	if err != nil {
 		return nil, err
 	}
-	resp := msg.(*FbsConsumer.GetStatsResponseT)
-
-	return collect(resp.Stats, parseRtpStreamStats), nil
+	return parseStats(msg.(*FbsRTC.StatsCollectorGetStatsResponseT)), nil
 }
 
 // Pause the Consumer.
@@ -285,8 +255,11 @@ func (c *Consumer) PauseContext(ctx context.Context) error {
 
 	c.mu.Lock()
 
-	_, err := c.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodCONSUMER_PAUSE,
+	_, err := c.channel.Request(ctx, &FbsChannel.ChannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyConsumerPause,
+			Value: &FbsRTC.ConsumerPauseRequestT{},
+		},
 		HandlerId: c.Id(),
 	})
 	if err != nil {
@@ -317,8 +290,11 @@ func (c *Consumer) ResumeContext(ctx context.Context) error {
 
 	c.mu.Lock()
 
-	_, err := c.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodCONSUMER_RESUME,
+	_, err := c.channel.Request(ctx, &FbsChannel.ChannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyConsumerResume,
+			Value: &FbsRTC.ConsumerResumeRequestT{},
+		},
 		HandlerId: c.Id(),
 	})
 	if err != nil {
@@ -352,13 +328,12 @@ func (c *Consumer) SetPreferredLayersContext(ctx context.Context, layers Consume
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	msg, err := c.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodCONSUMER_SET_PREFERRED_LAYERS,
+	msg, err := c.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: c.Id(),
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyConsumer_SetPreferredLayersRequest,
-			Value: &FbsConsumer.SetPreferredLayersRequestT{
-				PreferredLayers: &FbsConsumer.ConsumerLayersT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyConsumerSetPreferredLayers,
+			Value: &FbsRTC.ConsumerSetPreferredLayersRequestT{
+				PreferredLayers: &FbsRTC.ConsumerLayersT{
 					SpatialLayer:  layers.SpatialLayer,
 					TemporalLayer: layers.TemporalLayer,
 				},
@@ -368,7 +343,7 @@ func (c *Consumer) SetPreferredLayersContext(ctx context.Context, layers Consume
 	if err != nil {
 		return err
 	}
-	result := msg.(*FbsConsumer.SetPreferredLayersResponseT)
+	result := msg.(*FbsRTC.ConsumerSetPreferredLayersResponseT)
 	if result.PreferredLayers != nil {
 		c.data.PreferredLayers = &ConsumerLayers{
 			SpatialLayer:  result.PreferredLayers.SpatialLayer,
@@ -389,12 +364,11 @@ func (c *Consumer) SetPriorityContext(ctx context.Context, priority byte) error 
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	_, err := c.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodCONSUMER_SET_PRIORITY,
+	_, err := c.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: c.Id(),
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyConsumer_SetPriorityRequest,
-			Value: &FbsConsumer.SetPriorityRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyConsumerSetPriority,
+			Value: &FbsRTC.ConsumerSetPriorityRequestT{
 				Priority: priority,
 			},
 		},
@@ -423,8 +397,11 @@ func (c *Consumer) RequestKeyFrame() error {
 func (c *Consumer) RequestKeyFrameContext(ctx context.Context) error {
 	c.logger.DebugContext(ctx, "RequestKeyFrame()")
 
-	_, err := c.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodCONSUMER_REQUEST_KEY_FRAME,
+	_, err := c.channel.Request(ctx, &FbsChannel.ChannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyConsumerRequestKeyFrame,
+			Value: &FbsRTC.ConsumerRequestKeyFrameRequestT{},
+		},
 		HandlerId: c.Id(),
 	})
 	return err
@@ -439,18 +416,17 @@ func (c *Consumer) EnableTraceEventContext(ctx context.Context, events []Consume
 	c.logger.DebugContext(ctx, "EnableTraceEvent()")
 
 	events = filter(events, func(typ ConsumerTraceEventType) bool {
-		_, ok := FbsConsumer.EnumValuesTraceEventType[strings.ToUpper(string(typ))]
+		_, ok := FbsConsumerTypes.EnumValuesTraceEventType[strings.ToUpper(string(typ))]
 		return ok
 	})
 
-	_, err := c.channel.Request(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodCONSUMER_ENABLE_TRACE_EVENT,
+	_, err := c.channel.Request(ctx, &FbsChannel.ChannelRequestT{
 		HandlerId: c.Id(),
-		Body: &FbsRequest.BodyT{
-			Type: FbsRequest.BodyConsumer_EnableTraceEventRequest,
-			Value: &FbsConsumer.EnableTraceEventRequestT{
-				Events: collect(events, func(event ConsumerTraceEventType) FbsConsumer.TraceEventType {
-					return FbsConsumer.EnumValuesTraceEventType[strings.ToUpper(string(event))]
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type: FbsChannel.ChannelRequestBodyConsumerEnableTraceEvent,
+			Value: &FbsRTC.ConsumerEnableTraceEventRequestT{
+				Events: collect(events, func(event ConsumerTraceEventType) FbsConsumerTypes.TraceEventType {
+					return FbsConsumerTypes.EnumValuesTraceEventType[strings.ToUpper(string(event))]
 				}),
 			},
 		},
@@ -520,9 +496,9 @@ func (c *Consumer) OnRtp(listener func(data []byte)) (removeListener func()) {
 }
 
 func (c *Consumer) handleWorkerNotifications() {
-	c.sub = c.channel.Subscribe(c.Id(), func(ctx context.Context, notification *FbsNotification.NotificationT) {
-		switch event, body := notification.Event, notification.Body; event {
-		case FbsNotification.EventCONSUMER_PRODUCER_CLOSE:
+	c.sub = c.channel.Subscribe(c.Id(), func(ctx context.Context, notification *FbsChannel.ChannelNotificationT) {
+		switch event, body := notification.Body.Type, notification.Body; event {
+		case FbsChannel.ChannelNotificationBodyConsumerProducerClose:
 			c.mu.Lock()
 			if c.closed {
 				c.mu.Unlock()
@@ -539,7 +515,7 @@ func (c *Consumer) handleWorkerNotifications() {
 			}
 			c.cleanupAfterClosed(ctx)
 
-		case FbsNotification.EventCONSUMER_PRODUCER_PAUSE:
+		case FbsChannel.ChannelNotificationBodyConsumerProducerPause:
 			c.mu.Lock()
 			if c.data.ProducerPaused {
 				c.mu.Unlock()
@@ -562,7 +538,7 @@ func (c *Consumer) handleWorkerNotifications() {
 				}
 			}
 
-		case FbsNotification.EventCONSUMER_PRODUCER_RESUME:
+		case FbsChannel.ChannelNotificationBodyConsumerProducerResume:
 			c.mu.Lock()
 			if !c.data.ProducerPaused {
 				c.mu.Unlock()
@@ -585,8 +561,8 @@ func (c *Consumer) handleWorkerNotifications() {
 				}
 			}
 
-		case FbsNotification.EventCONSUMER_SCORE:
-			notification := body.Value.(*FbsConsumer.ScoreNotificationT)
+		case FbsChannel.ChannelNotificationBodyConsumerScore:
+			notification := body.Value.(*FbsRTC.ConsumerScoreNotificationT)
 			score := ConsumerScore{
 				Score:         int(notification.Score.Score),
 				ProducerScore: int(notification.Score.ProducerScore),
@@ -606,8 +582,8 @@ func (c *Consumer) handleWorkerNotifications() {
 				listener(score)
 			}
 
-		case FbsNotification.EventCONSUMER_LAYERS_CHANGE:
-			notification := body.Value.(*FbsConsumer.LayersChangeNotificationT)
+		case FbsChannel.ChannelNotificationBodyConsumerLayersChange:
+			notification := body.Value.(*FbsRTC.ConsumerLayersChangeNotificationT)
 			var layers *ConsumerLayers
 			if notification.Layers != nil {
 				layers = &ConsumerLayers{
@@ -624,12 +600,12 @@ func (c *Consumer) handleWorkerNotifications() {
 				listener(layers)
 			}
 
-		case FbsNotification.EventCONSUMER_TRACE:
-			notification := body.Value.(*FbsConsumer.TraceNotificationT)
+		case FbsChannel.ChannelNotificationBodyConsumerTrace:
+			notification := body.Value.(*FbsRTC.ConsumerTraceNotificationT)
 			trace := ConsumerTraceEventData{
 				Type:      ConsumerTraceEventType(strings.ToLower(notification.Type.String())),
 				Timestamp: notification.Timestamp,
-				Direction: orElse(notification.Direction == FbsCommon.TraceDirectionDIRECTION_IN, "in", "out"),
+				Direction: orElse(notification.Direction == FbsConsumerTypes.TraceDirectionDIRECTION_IN, "in", "out"),
 				Info:      parseConsumerTraceInfo(notification.Info),
 			}
 			c.mu.RLock()
@@ -640,8 +616,8 @@ func (c *Consumer) handleWorkerNotifications() {
 				listener(trace)
 			}
 
-		case FbsNotification.EventCONSUMER_RTP:
-			notification := body.Value.(*FbsConsumer.RtpNotificationT)
+		case FbsChannel.ChannelNotificationBodyConsumerRtp:
+			notification := body.Value.(*FbsRTC.ConsumerRtpNotificationT)
 			data := notification.Data
 			c.mu.RLock()
 			listeners := c.rtpListeners.list()
@@ -686,7 +662,7 @@ func (c *Consumer) syncProducer(producer *Producer) {
 	c.mu.Unlock()
 }
 
-func parseRtpStreamDump(stream *FbsRtpStream.DumpT) *RtpStreamDump {
+func parseRtpStreamDump(stream *FbsRTP.RtpStreamDumpT) *RtpStreamDump {
 	return &RtpStreamDump{
 		Params: RtpStreamParametersDump{
 			EncodingIdx:    stream.Params.EncodingIdx,
@@ -707,45 +683,33 @@ func parseRtpStreamDump(stream *FbsRtpStream.DumpT) *RtpStreamDump {
 			TemporalLayers: stream.Params.TemporalLayers,
 		},
 		Score: stream.Score,
-		RtxStream: &RtxStreamDump{
-			Params: ifElse(stream.RtxStream != nil, func() RtxStreamParameters {
-				return RtxStreamParameters{
-					Ssrc:        stream.RtxStream.Params.Ssrc,
-					PayloadType: stream.RtxStream.Params.PayloadType,
-					MimeType:    stream.RtxStream.Params.MimeType,
-					ClockRate:   stream.RtxStream.Params.ClockRate,
-					Rrid:        stream.RtxStream.Params.Rrid,
-					Cname:       stream.RtxStream.Params.Cname,
-				}
-			}),
-		},
 	}
 }
 
-func parseConsumerTraceInfo(info *FbsConsumer.TraceInfoT) any {
+func parseConsumerTraceInfo(info *FbsRTC.ConsumerTraceInfoT) any {
 	switch info.Type {
-	case FbsConsumer.TraceInfoRtpTraceInfo:
-		value := info.Value.(*FbsConsumer.RtpTraceInfoT)
+	case FbsRTC.ConsumerTraceInfoConsumerRtpTraceInfo:
+		value := info.Value.(*FbsRTC.ConsumerRtpTraceInfoT)
 		return &RtpTraceInfo{
 			RtpPacket: ref(RtpPacketDump(*value.RtpPacket)),
 			IsRtx:     value.IsRtx,
 		}
 
-	case FbsConsumer.TraceInfoKeyFrameTraceInfo:
-		value := info.Value.(*FbsConsumer.KeyFrameTraceInfoT)
+	case FbsRTC.ConsumerTraceInfoConsumerKeyFrameTraceInfo:
+		value := info.Value.(*FbsRTC.ConsumerKeyFrameTraceInfoT)
 		return &KeyFrameTraceInfo{
 			RtpPacket: ref(RtpPacketDump(*value.RtpPacket)),
 			IsRtx:     value.IsRtx,
 		}
 
-	case FbsConsumer.TraceInfoFirTraceInfo:
-		value := info.Value.(*FbsConsumer.FirTraceInfoT)
+	case FbsRTC.ConsumerTraceInfoConsumerFirTraceInfo:
+		value := info.Value.(*FbsRTC.ConsumerFirTraceInfoT)
 		return &FirTraceInfo{
 			Ssrc: value.Ssrc,
 		}
 
-	case FbsConsumer.TraceInfoPliTraceInfo:
-		value := info.Value.(*FbsConsumer.PliTraceInfoT)
+	case FbsRTC.ConsumerTraceInfoConsumerPliTraceInfo:
+		value := info.Value.(*FbsRTC.ConsumerPliTraceInfoT)
 		return &PliTraceInfo{
 			Ssrc: value.Ssrc,
 		}

@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jiyeyuran/mediasoup-go/v2/internal/h264"
+	"github.com/jiyeyuran/mediasoup-go/v3/internal/h264"
 )
 
 var availablePayloadTypes = [...]uint8{
@@ -538,7 +538,7 @@ func CanConsume(consumableRtpParameters *RtpParameters, caps *RtpCapabilities) (
 func getConsumerRtpParameters(
 	consumableRtpParameters *RtpParameters,
 	remoteRtpCapabilities *RtpCapabilities,
-	pipe, enableRtx, enableBwe bool,
+	pipe, enableMid, enableRtx, enableBwe bool,
 ) (*RtpParameters, error) {
 	for _, capCodec := range remoteRtpCapabilities.Codecs {
 		if err := validateRtpCodecCapability(capCodec); err != nil {
@@ -595,6 +595,9 @@ func getConsumerRtpParameters(
 	}
 
 	for _, ext := range consumableRtpParameters.HeaderExtensions {
+		if !enableMid && ext.Uri == "urn:ietf:params:rtp-hdrext:sdes:mid" {
+			continue
+		}
 		for _, capExt := range remoteRtpCapabilities.HeaderExtensions {
 			if capExt.PreferredId == ext.Id && capExt.Uri == ext.Uri {
 				consumerParams.HeaderExtensions = append(consumerParams.HeaderExtensions, ext)

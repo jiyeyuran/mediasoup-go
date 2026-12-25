@@ -167,11 +167,8 @@ type PlainTransportOptions struct {
 	// ListenInfo define Listening IP address.
 	ListenInfo TransportListenInfo `json:"listenInfo,omitempty"`
 
-	// RtcpListenInfo is optional listening info for RTCP.
+	// RtcpListenInfo allocates a separate RTCP port. When nil, RTP and RTCP share a port.
 	RtcpListenInfo *TransportListenInfo `json:"rtcpListenInfo,omitempty"`
-
-	// RtcpMux define wether use RTCP-mux (RTP and RTCP in the same port). Default true.
-	RtcpMux *bool `json:"rtcpMux,omitempty"`
 
 	// Comedia define whether remote ip:port should be auto-detected based on first RTP/RTCP
 	// packet received. If enabled, connect() method must not be called unless
@@ -285,6 +282,10 @@ type TransportListenInfo struct {
 	// SendBufferSize send buffer size (bytes)
 	SendBufferSize uint32 `json:"sendBufferSize,omitempty"`
 
+	// TcpValidationTimeoutMs limits how long an accepted TCP connection may wait for ICE.
+	// The default is 10000 ms. Zero disables the timeout. Ignored for UDP.
+	TcpValidationTimeoutMs *uint32 `json:"tcpValidationTimeoutMs,omitempty"`
+
 	// RecvBufferSize recv buffer size (bytes)
 	RecvBufferSize uint32 `json:"recvBufferSize,omitempty"`
 }
@@ -334,13 +335,19 @@ type SctpListenerDump struct {
 	StreamIDTable []KeyValue[int, string] `json:"streamIdTable"`
 }
 
-// RecvRtpHeaderExtensions represents received RTP header extensions.
-type RecvRtpHeaderExtensions struct {
-	Mid               *byte `json:"mid,omitempty"`
-	Rid               *byte `json:"rid,omitempty"`
-	Rrid              *byte `json:"rrid,omitempty"`
-	AbsSendTime       *byte `json:"absSendTime,omitempty"`
-	TransportWideCC01 *byte `json:"transportWideCc01,omitempty"`
+// RtpExtensionMapping represents received RTP header extensions.
+type RtpExtensionMapping struct {
+	Mid                  *byte `json:"mid,omitempty"`
+	Rid                  *byte `json:"rid,omitempty"`
+	Rrid                 *byte `json:"rrid,omitempty"`
+	AbsSendTime          *byte `json:"absSendTime,omitempty"`
+	TransportWideCc01    *byte `json:"transportWideCc01,omitempty"`
+	SsrcAudioLevel       *byte `json:"ssrcAudioLevel,omitempty"`
+	DependencyDescriptor *byte `json:"dependencyDescriptor,omitempty"`
+	VideoOrientation     *byte `json:"videoOrientation,omitempty"`
+	AbsCaptureTime       *byte `json:"absCaptureTime,omitempty"`
+	PlayoutDelay         *byte `json:"playoutDelay,omitempty"`
+	MediasoupPacketId    *byte `json:"mediasoupPacketId,omitempty"`
 }
 
 // TransportTraceEventType represents valid types for 'trace' events.
@@ -377,7 +384,7 @@ type BaseTransportDump struct {
 	MapRtxSsrcConsumerId       []KeyValue[uint32, string]  `json:"mapRtxSsrcConsumerId"`
 	DataProducerIds            []string                    `json:"dataProducerIds"`
 	DataConsumerIds            []string                    `json:"dataConsumerIds"`
-	RecvRtpHeaderExtensions    *RecvRtpHeaderExtensions    `json:"recvRtpHeaderExtensions"`
+	RecvRtpExtensionMapping    *RtpExtensionMapping        `json:"recvRtpExtensionMapping"`
 	RtpListener                *RtpListenerDump            `json:"rtpListener"`
 	MaxSendMessageSize         uint32                      `json:"maxSendMessageSize,omitempty"`
 	MaxReceiveMessageSize      uint32                      `json:"maxReceiveMessageSize,omitempty"`
@@ -421,66 +428,6 @@ type RtpListenerDump struct {
 
 type SctpListener struct {
 	StreamIdTable []KeyValue[uint16, string] `json:"streamIdTable,omitempty"`
-}
-
-type TransportStat struct {
-	BaseTransportStat
-	*WebRtcTransportStat
-	*PlainTransportStat
-	*PipeTransportStat
-}
-
-// BaseTransportStat represents base transport statistics.
-type BaseTransportStat struct {
-	Type                     string    `json:"type"`
-	TransportId              string    `json:"transportId"`
-	Timestamp                uint64    `json:"timestamp"`
-	SctpState                SctpState `json:"sctpState"`
-	BytesReceived            uint64    `json:"bytesReceived"`
-	RecvBitrate              uint64    `json:"recvBitrate"`
-	BytesSent                uint64    `json:"bytesSent"`
-	SendBitrate              uint64    `json:"sendBitrate"`
-	RtpBytesReceived         uint64    `json:"rtpBytesReceived"`
-	RtpRecvBitrate           uint64    `json:"rtpRecvBitrate"`
-	RtpBytesSent             uint64    `json:"rtpBytesSent"`
-	RtpSendBitrate           uint64    `json:"rtpSendBitrate"`
-	RtxBytesReceived         uint64    `json:"rtxBytesReceived"`
-	RtxRecvBitrate           uint64    `json:"rtxRecvBitrate"`
-	RtxBytesSent             uint64    `json:"rtxBytesSent"`
-	RtxSendBitrate           uint64    `json:"rtxSendBitrate"`
-	ProbationBytesSent       uint64    `json:"probationBytesSent"`
-	ProbationSendBitrate     uint64    `json:"probationSendBitrate"`
-	AvailableOutgoingBitrate *uint64   `json:"availableOutgoingBitrate,omitempty"`
-	AvailableIncomingBitrate *uint64   `json:"availableIncomingBitrate,omitempty"`
-	MaxIncomingBitrate       *uint64   `json:"maxIncomingBitrate,omitempty"`
-	MaxOutgoingBitrate       *uint64   `json:"maxOutgoingBitrate,omitempty"`
-	MinOutgoingBitrate       *uint64   `json:"minOutgoingBitrate,omitempty"`
-	RoundTripTime            *float32  `json:"roundTripTime,omitempty"`
-}
-
-type WebRtcTransportStat struct {
-	IceRole          string          `json:"iceRole"`
-	IceState         IceState        `json:"iceState"`
-	DtlsState        DtlsState       `json:"dtlsState"`
-	IceSelectedTuple *TransportTuple `json:"iceSelectedTuple,omitempty"`
-}
-
-type PlainTransportStat struct {
-	RtcpMux   bool            `json:"rtcp_mux"`
-	Comedia   bool            `json:"comedia"`
-	Tuple     TransportTuple  `json:"tuple"`
-	RtcpTuple *TransportTuple `json:"rtcpTuple,omitempty"`
-}
-
-type PipeTransportStat struct {
-	Tuple TransportTuple `json:"tuple"`
-}
-
-type TransportListenIp struct {
-	// Listening IPv4 or IPv6.
-	Ip string `json:"ip,omitempty"`
-	// Announced IPv4 or IPv6 (useful when running mediasoup behind NAT with private IP).
-	AnnouncedIp string `json:"announcedIp,omitempty"`
 }
 
 type IceParameters struct {

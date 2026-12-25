@@ -8,12 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/require"
-
 	flatbuffers "github.com/google/flatbuffers/go"
-	FbsMessage "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Message"
-	FbsNotification "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Notification"
-	FbsRequest "github.com/jiyeyuran/mediasoup-go/v2/internal/FBS/Request"
+	FbsWorker "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS"
+	FbsChannel "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/Channel"
+	FbsRTC "github.com/jiyeyuran/mediasoup-go/v3/internal/FBS/RTC"
+	"github.com/stretchr/testify/require"
 )
 
 func getListLength(list *listNode) int {
@@ -66,7 +65,10 @@ func TestPendingRequestsAndObserver(t *testing.T) {
 			defer wg.Done()
 
 			//nolint:errcheck // The request is expected to be abandoned.
-			channel.Request(ctx, &FbsRequest.RequestT{Method: FbsRequest.MethodWORKER_DUMP})
+			channel.Request(ctx, &FbsChannel.ChannelRequestT{Body: &FbsChannel.ChannelRequestBodyT{
+				Type:  FbsChannel.ChannelRequestBodyWorkerDump,
+				Value: &FbsWorker.WorkerDumpRequestT{},
+			}})
 		}()
 	}
 
@@ -96,7 +98,7 @@ func TestPendingRequestsAndObserver(t *testing.T) {
 		if s.Err == nil {
 			t.Errorf("request reported no error, want the cancellation")
 		}
-		if s.Method != FbsRequest.MethodWORKER_DUMP {
+		if s.Method != FbsChannel.ChannelRequestBodyWorkerDump {
 			t.Errorf("Method = %v, want WORKER_DUMP", s.Method)
 		}
 		if s.HandlerID != DefaultHandlerID {
@@ -132,7 +134,10 @@ func TestCloseWithRequestsInFlight(t *testing.T) {
 			defer wg.Done()
 
 			//nolint:errcheck // The request is expected to be abandoned.
-			channel.Request(ctx, &FbsRequest.RequestT{Method: FbsRequest.MethodWORKER_DUMP})
+			channel.Request(ctx, &FbsChannel.ChannelRequestT{Body: &FbsChannel.ChannelRequestBodyT{
+				Type:  FbsChannel.ChannelRequestBodyWorkerDump,
+				Value: &FbsWorker.WorkerDumpRequestT{},
+			}})
 		}()
 	}
 
@@ -164,16 +169,22 @@ func TestSaveContext(t *testing.T) {
 
 	ctx := context.TODO()
 
-	cleanup1 := channel.maySaveContextLocked(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodPRODUCER_PAUSE,
+	cleanup1 := channel.maySaveContextLocked(ctx, &FbsChannel.ChannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyProducerPause,
+			Value: &FbsRTC.ProducerPauseRequestT{},
+		},
 		HandlerId: "handlerId1",
 	})
-	cleanup2 := channel.maySaveContextLocked(ctx, &FbsRequest.RequestT{
-		Method:    FbsRequest.MethodPRODUCER_PAUSE,
+	cleanup2 := channel.maySaveContextLocked(ctx, &FbsChannel.ChannelRequestT{
+		Body: &FbsChannel.ChannelRequestBodyT{
+			Type:  FbsChannel.ChannelRequestBodyProducerPause,
+			Value: &FbsRTC.ProducerPauseRequestT{},
+		},
 		HandlerId: "handlerId2",
 	})
 
-	origCtx := UnwrapContext(channel.getContext(needContextMethodEvents[FbsRequest.MethodPRODUCER_PAUSE]), "handlerId1")
+	origCtx := UnwrapContext(channel.getContext(needContextMethodEvents[FbsChannel.ChannelRequestBodyProducerPause]), "handlerId1")
 	if ctx.Value("key") != origCtx.Value("key") {
 		t.Errorf("Expected context to be the same")
 	}
@@ -184,7 +195,7 @@ func TestSaveContext(t *testing.T) {
 		t.Errorf("Expected list length to be 1, got %d", length)
 	}
 
-	origCtx = UnwrapContext(channel.getContext(needContextMethodEvents[FbsRequest.MethodPRODUCER_PAUSE]), "handlerId2")
+	origCtx = UnwrapContext(channel.getContext(needContextMethodEvents[FbsChannel.ChannelRequestBodyProducerPause]), "handlerId2")
 	if ctx.Value("key") != origCtx.Value("key") {
 		t.Errorf("Expected context to be the same")
 	}
@@ -198,17 +209,20 @@ func TestSaveContext(t *testing.T) {
 
 func TestPackNotificationAlwaysWritesHandlerId(t *testing.T) {
 	builder := flatbuffers.NewBuilder(1024)
-	payload := packNotification(builder, &FbsNotification.NotificationT{Event: FbsNotification.EventWORKER_CLOSE})
+	payload := packNotification(builder, &FbsChannel.ChannelNotificationT{Body: &FbsChannel.ChannelNotificationBodyT{
+		Type:  FbsChannel.ChannelNotificationBodyWorkerClose,
+		Value: &FbsWorker.WorkerCloseNotificationT{},
+	}})
 
-	msg := FbsMessage.GetRootAsMessage(payload, 0)
-	require.Equal(t, FbsMessage.BodyNotification, msg.DataType())
+	msg := FbsChannel.GetRootAsChannelSocketMessage(payload, 0)
+	require.Equal(t, FbsChannel.ChannelSocketMessageBodyChannelNotification, msg.DataType())
 
 	var table flatbuffers.Table
 	require.True(t, msg.Data(&table))
-	var notification FbsNotification.Notification
+	var notification FbsChannel.ChannelNotification
 	notification.Init(table.Bytes, table.Pos)
 
 	require.NotNil(t, notification.HandlerId(), "handler_id is required by the schema")
 	require.Equal(t, "", string(notification.HandlerId()))
-	require.Equal(t, FbsNotification.EventWORKER_CLOSE, notification.Event())
+	require.Equal(t, FbsChannel.ChannelNotificationBodyWorkerClose, notification.BodyType())
 }

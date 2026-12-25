@@ -120,6 +120,3 @@ type ProducerTraceEventData struct {
 	// - *SrTraceInfo
 	Info any `json:"info,omitempty"`
 }
-
-// ProducerStat define the statistic info of a producer
-type ProducerStat = RtpStreamStats

@@ -70,17 +70,6 @@ type DataConsumerDump struct {
 	BufferedAmountLowThreshold uint32                `json:"bufferedAmountLowThreshold,omitempty"`
 }
 
-// DataConsumerStat define the statistic info for DataConsumer.
-type DataConsumerStat struct {
-	Type           string `json:"type,omitempty"`
-	Timestamp      uint64 `json:"timestamp,omitempty"`
-	Label          string `json:"label,omitempty"`
-	Protocol       string `json:"protocol,omitempty"`
-	MessagesSent   uint64 `json:"messagesSent,omitempty"`
-	BytesSent      uint64 `json:"bytesSent,omitempty"`
-	BufferedAmount uint32 `json:"bufferedAmount,omitempty"`
-}
-
 type DataConsumerSendOptions struct {
 	// PPID specifies the SCTP Payload Protocol Identifier to be used when sending
 	PPID SctpPayloadType
